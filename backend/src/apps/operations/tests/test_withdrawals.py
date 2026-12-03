@@ -232,7 +232,10 @@ def test_claimant_can_read_own_active_token_and_unrelated_user_cannot(
 
     claimant_response = other_client.get(url)
     assert claimant_response.status_code == 200
-    assert claimant_response.json()["withdrawal"]["token"] == approved_claim.withdrawal.token
+    assert (
+        claimant_response.json()["withdrawal"]["token"]
+        == approved_claim.withdrawal.token
+    )
 
     # usuário comum sem relação não deve acessar
     assert auth_client.get(url).status_code == 403

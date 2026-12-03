@@ -20,7 +20,9 @@ class CanViewCustody(BasePermission):
 class CanViewClaim(BasePermission):
     """Detalhe do claim: autor do claim, operador responsável ou administrador."""
 
-    message = "Apenas o autor da reivindicação, operadores responsáveis ou administradores."
+    message = (
+        "Apenas o autor da reivindicação, operadores responsáveis ou administradores."
+    )
 
     def has_object_permission(self, request, view, obj) -> bool:
         user = request.user

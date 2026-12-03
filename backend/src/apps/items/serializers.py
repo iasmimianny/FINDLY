@@ -61,6 +61,7 @@ class ItemPhotoSerializer(serializers.ModelSerializer):
         # Retorna URL relativa para funcionar com proxy /media no frontend e evitar host interno.
         if url.startswith("http://") or url.startswith("https://"):
             from urllib.parse import urlsplit
+
             parts = urlsplit(url)
             return parts.path or url
         return url
@@ -108,9 +109,7 @@ class FoundItemSerializer(serializers.ModelSerializer):
             user
             and user.is_authenticated
             and (
-                user.is_admin
-                or user.is_operator
-                or instance.reported_by_id == user.pk
+                user.is_admin or user.is_operator or instance.reported_by_id == user.pk
             )
         )
         if not privileged:

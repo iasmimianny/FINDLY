@@ -63,7 +63,7 @@ def _normalize_ip(raw: str | None) -> str | None:
         candidate = candidate.split(",")[0].strip()
     # Endereços com porta ("1.2.3.4:1234" ou "[::1]:1234").
     if candidate.startswith("[") and "]" in candidate:
-        candidate = candidate[1:candidate.index("]")]
+        candidate = candidate[1 : candidate.index("]")]
     elif candidate.count(":") == 1 and "." in candidate:
         host, _, port = candidate.rpartition(":")
         if port.isdigit():
@@ -84,7 +84,10 @@ def get_client_ip(request: HttpRequest) -> str:
     remote = _normalize_ip(request.META.get("REMOTE_ADDR")) or "0.0.0.0"
     trusted_proxies = {
         normalized
-        for normalized in (_normalize_ip(ip) for ip in getattr(settings, "HONEYPOT_TRUSTED_PROXIES", ()))
+        for normalized in (
+            _normalize_ip(ip)
+            for ip in getattr(settings, "HONEYPOT_TRUSTED_PROXIES", ())
+        )
         if normalized
     }
     if remote in trusted_proxies:
@@ -264,8 +267,16 @@ def record_attempt(
     """Registra uma tentativa de acesso indevido e aplica o bloqueio se preciso."""
     ip = get_client_ip(request)
     safe_path = request.get_full_path()[:512].replace("\n", "\\n").replace("\r", "\\r")
-    safe_ua = str(request.META.get("HTTP_USER_AGENT", ""))[:512].replace("\n", "\\n").replace("\r", "\\r")
-    safe_referer = str(request.META.get("HTTP_REFERER", ""))[:512].replace("\n", "\\n").replace("\r", "\\r")
+    safe_ua = (
+        str(request.META.get("HTTP_USER_AGENT", ""))[:512]
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
+    safe_referer = (
+        str(request.META.get("HTTP_REFERER", ""))[:512]
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
     event: dict = {
         "timestamp": datetime.now(UTC).isoformat(),
         "ip": ip,
@@ -304,7 +315,9 @@ def record_attempt(
         pass
     if hits and hits >= threshold:
         # block_ip valida trusted/private/normalização.
-        if not is_trusted(ip) and (settings.HONEYPOT_BLOCK_PRIVATE_IPS or not _is_private(ip)):
+        if not is_trusted(ip) and (
+            settings.HONEYPOT_BLOCK_PRIVATE_IPS or not _is_private(ip)
+        ):
             block_ip(ip)
 
     return event

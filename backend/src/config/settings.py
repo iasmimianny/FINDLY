@@ -240,7 +240,7 @@ REST_FRAMEWORK = {
         "auth": env("THROTTLE_AUTH", default="20/min"),
         "register": env("THROTTLE_REGISTER", default="5/hour"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
-    },    # Configure conforme a quantidade de proxies confiáveis à frente do Django.
+    },  # Configure conforme a quantidade de proxies confiáveis à frente do Django.
     # 0 = não confia em X-Forwarded-For para throttling.
     "NUM_PROXIES": env.int("DRF_NUM_PROXIES", default=0),
 }
@@ -308,7 +308,9 @@ HONEYPOT_TRUSTED_IPS = env.list(
 HONEYPOT_TRUSTED_PROXIES = env.list("HONEYPOT_TRUSTED_PROXIES", default=[])
 HONEYPOT_BLOCK_PRIVATE_IPS = env.bool("HONEYPOT_BLOCK_PRIVATE_IPS", default=False)
 HONEYPOT_MAX_EVENTS = env.int("HONEYPOT_MAX_EVENTS", default=500)
-HONEYPOT_EXTRA_PATHS = env.list("HONEYPOT_EXTRA_PATHS", default=["wp-admin/", "wp-login.php", ".env"])
+HONEYPOT_EXTRA_PATHS = env.list(
+    "HONEYPOT_EXTRA_PATHS", default=["wp-admin/", "wp-login.php", ".env"]
+)
 
 # Contrato BFF->Django: o BFF pode encaminhar o IP real do cliente apenas com segredo
 # compartilhado e quando o chamador remoto é confiável (localhost/proxy interno).
@@ -417,7 +419,9 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 WHITENOISE_MANIFEST_STRICT = False
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
 }
 
 # ===========================================================================

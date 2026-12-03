@@ -172,16 +172,13 @@ def test_operator_approves_claim(operator_client, pending_claim, operator_user, 
     assert event.metadata["claim"] == pending_claim.pk
 
 
-def test_cannot_approve_item_not_in_custody(
-    admin_client, common_user, found_item
-):
+def test_cannot_approve_item_not_in_custody(admin_client, common_user, found_item):
     claim = Claim.objects.create(item=found_item, claimant=common_user)
 
     response = admin_client.post(action_url(claim, "approve"))
     assert response.status_code == 400
     claim.refresh_from_db()
     assert claim.status == ClaimStatus.PENDING
-
 
 
 def test_approve_twice_is_rejected(operator_client, approved_claim):

@@ -112,9 +112,11 @@ class UserViewSet(
         return UserSerializer
 
     def perform_update(self, serializer):
-        previous = User.objects.filter(pk=serializer.instance.pk).values(
-            "is_active", "role", "is_superuser"
-        ).first()
+        previous = (
+            User.objects.filter(pk=serializer.instance.pk)
+            .values("is_active", "role", "is_superuser")
+            .first()
+        )
         user = serializer.save()
 
         sensitive_change = bool(

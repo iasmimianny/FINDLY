@@ -85,7 +85,9 @@ def test_upload_rejects_unsupported_extension(auth_client, found_item, photo_upl
 def test_upload_rejects_oversized_file(
     auth_client, found_item, photo_upload, monkeypatch, settings
 ):
-    settings.MAX_UPLOAD_SIZE_MB = 0  # coerced to 1MB min by service; use tiny monkeypatch below
+    settings.MAX_UPLOAD_SIZE_MB = (
+        0  # coerced to 1MB min by service; use tiny monkeypatch below
+    )
     monkeypatch.setattr(photo_service, "max_upload_bytes", lambda: 10)
 
     response = auth_client.post(

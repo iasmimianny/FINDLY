@@ -12,6 +12,7 @@ Aceitamos somente quando:
 
 Nunca confiar em X-Forwarded-For do cliente final.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -28,7 +29,7 @@ def _normalize_ip(raw: str | None) -> str | None:
     if value.lower() == "localhost":
         value = "127.0.0.1"
     if value.startswith("[") and "]" in value:
-        value = value[1:value.index("]")]
+        value = value[1 : value.index("]")]
     if "." in value and value.count(":") == 1:
         host, port = value.rsplit(":", 1)
         if port.isdigit():
@@ -43,14 +44,20 @@ def _is_trusted_remote(remote: str | None) -> bool:
     ip = _normalize_ip(remote)
     if not ip:
         return False
-    trusted = [str(x).strip() for x in getattr(settings, "BFF_TRUSTED_PROXIES", []) if str(x).strip()]
+    trusted = [
+        str(x).strip()
+        for x in getattr(settings, "BFF_TRUSTED_PROXIES", [])
+        if str(x).strip()
+    ]
     if not trusted:
         # fallback seguro para dev local
         trusted = ["127.0.0.1", "::1"]
     for entry in trusted:
         try:
             if "/" in entry:
-                if ipaddress.ip_address(ip) in ipaddress.ip_network(entry, strict=False):
+                if ipaddress.ip_address(ip) in ipaddress.ip_network(
+                    entry, strict=False
+                ):
                     return True
             elif _normalize_ip(entry) == ip:
                 return True
@@ -66,11 +73,20 @@ class BffClientIpMiddleware:
     def __call__(self, request):
         secret = getattr(settings, "BFF_SHARED_SECRET", "")
         if secret:
-            provided = request.META.get(getattr(settings, "BFF_SECRET_HEADER", "HTTP_X_FINDLY_BFF_SECRET"), "")
+            provided = request.META.get(
+                getattr(settings, "BFF_SECRET_HEADER", "HTTP_X_FINDLY_BFF_SECRET"), ""
+            )
             remote = request.META.get("REMOTE_ADDR")
-            client_raw = request.META.get(getattr(settings, "BFF_CLIENT_IP_HEADER", "HTTP_X_FINDLY_CLIENT_IP"), "")
+            client_raw = request.META.get(
+                getattr(settings, "BFF_CLIENT_IP_HEADER", "HTTP_X_FINDLY_CLIENT_IP"), ""
+            )
             client_ip = _normalize_ip(client_raw)
-            if provided and provided == secret and client_ip and _is_trusted_remote(remote):
+            if (
+                provided
+                and provided == secret
+                and client_ip
+                and _is_trusted_remote(remote)
+            ):
                 request.META["REMOTE_ADDR"] = client_ip
                 # Remove any forwarded headers to avoid accidental trust downstream
                 request.META.pop("HTTP_X_FORWARDED_FOR", None)

@@ -69,13 +69,17 @@ def validate_upload(uploaded_file) -> None:
         with Image.open(uploaded_file) as image:
             width, height = image.size
             if width * height > MAX_IMAGE_PIXELS:
-                raise PhotoValidationError("Imagem muito grande para processamento seguro.")
+                raise PhotoValidationError(
+                    "Imagem muito grande para processamento seguro."
+                )
     except PhotoValidationError:
         raise
     except Image.DecompressionBombError as exc:
         raise PhotoValidationError("Imagem grande demais para processamento.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise PhotoValidationError("O arquivo enviado não é uma imagem válida.") from exc
+        raise PhotoValidationError(
+            "O arquivo enviado não é uma imagem válida."
+        ) from exc
     finally:
         uploaded_file.seek(0)
 
