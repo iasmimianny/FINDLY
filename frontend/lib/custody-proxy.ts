@@ -1,4 +1,5 @@
 import { refreshSession } from "./session-refresh";
+import { isSameOrigin } from "./same-origin";
 import { NextRequest, NextResponse } from "next/server";
 
 const API_URL = (process.env.DJANGO_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
@@ -23,7 +24,7 @@ export async function custodyResponse(request: NextRequest, segments: string[] =
   const target = custodyTarget(segments, request.method);
   if (!target) return NextResponse.json({ detail: "Operação não disponível." }, { status: 404, headers });
   const write = request.method !== "GET";
-  if (write && request.headers.get("origin") !== request.nextUrl.origin) return NextResponse.json({ detail: "Origem da solicitação inválida." }, { status: 403, headers });
+  if (write && !isSameOrigin(request)) return NextResponse.json({ detail: "Origem da solicitação inválida." }, { status: 403, headers });
   let tokens: { access: string; refresh: string } | undefined;
   const finish = (response: NextResponse) => {
     if (tokens) {

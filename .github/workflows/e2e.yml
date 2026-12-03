@@ -1,0 +1,98 @@
+name: E2E (Playwright)
+
+on:
+  push:
+    branches: [main, felipe, audit/remediacao-relatorio-findly]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - "docker-compose.yml"
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: [main, felipe]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - "docker-compose.yml"
+      - ".github/workflows/e2e.yml"
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright antifraude
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Instala as dependencias do frontend antes de subir a stack. O container
+      # de dev monta ./frontend como bind mount; instalar depois pode esbarrar
+      # em node_modules criado como root pelo Docker.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias do frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Instalar Chromium do Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Preparar env de desenvolvimento
+        run: |
+          cp backend/.env.example backend/.env
+          grep -q "web" backend/.env
+
+      - name: Subir stack (backend + frontend + banco + redis)
+        run: docker compose -f docker-compose.yml up -d --build
+
+      - name: Aguardar backend e frontend
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/health/ >/dev/null \
+              && curl -fsS http://localhost:3000/login >/dev/null; then
+              echo "stack pronta"
+              exit 0
+            fi
+            echo "aguardando stack ($attempt/60)..."
+            sleep 5
+          done
+          echo "stack nao ficou pronta a tempo"
+          docker compose -f docker-compose.yml ps
+          docker compose -f docker-compose.yml logs --tail=150
+          exit 1
+
+      - name: Carregar dados demo
+        run: docker compose -f docker-compose.yml exec -T web python manage.py seed_demo
+
+      - name: Rodar testes E2E
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:3000
+          E2E_DEMO_PASSWORD: Findly@2026!
+        run: npx playwright test
+
+      - name: Logs da stack em caso de falha
+        if: failure()
+        run: docker compose -f docker-compose.yml logs --tail=250
+
+      - name: Publicar relatorio do Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7

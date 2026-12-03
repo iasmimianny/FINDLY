@@ -210,3 +210,41 @@ def test_delete_is_not_allowed(auth_client, found_item):
     response = auth_client.delete(detail_url(found_item))
     assert response.status_code == 405
     assert FoundItem.objects.filter(pk=found_item.pk).exists()
+
+
+def test_antifraud_omits_sensitive_fields_and_search_for_unrelated_user(
+    auth_client, other_client, operator_client, found_item
+):
+    found_item.description = "Detalhe secreto exclusivo"
+    found_item.found_location = "Sala secreta 404"
+    found_item.save(update_fields=["description", "found_location"])
+
+    unrelated_detail = other_client.get(detail_url(found_item)).json()
+    assert unrelated_detail["description"] == ""
+    assert unrelated_detail["found_location"] == ""
+
+    unrelated_search = other_client.get(
+        reverse("items:found-item-list"), {"search": "Sala secreta 404"}
+    )
+    assert unrelated_search.json()["count"] == 0
+
+    # "yes" não é aceito pelo BooleanWidget; não deve liberar campos sensíveis.
+    unrelated_mine_yes = other_client.get(
+        reverse("items:found-item-list"),
+        {"mine": "yes", "search": "Sala secreta 404"},
+    )
+    assert unrelated_mine_yes.json()["count"] == 0
+
+    owner_detail = auth_client.get(detail_url(found_item)).json()
+    assert owner_detail["description"] == "Detalhe secreto exclusivo"
+    assert owner_detail["found_location"] == "Sala secreta 404"
+
+    owner_mine_search = auth_client.get(
+        reverse("items:found-item-list"),
+        {"mine": "true", "search": "Sala secreta 404"},
+    )
+    assert owner_mine_search.json()["count"] == 1
+
+    operator_detail = operator_client.get(detail_url(found_item)).json()
+    assert operator_detail["description"] == "Detalhe secreto exclusivo"
+    assert operator_detail["found_location"] == "Sala secreta 404"

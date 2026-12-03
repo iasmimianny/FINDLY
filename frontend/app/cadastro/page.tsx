@@ -12,7 +12,7 @@ import {
   Phone,
   UserRound,
 } from "lucide-react";
-import { cadastrarUsuario } from "../../lib/api";
+import { ApiError, cadastrarUsuario } from "../../lib/api";
 
 function Requisito({
   valido,
@@ -47,25 +47,26 @@ export default function CadastroUsuario() {
   const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
   const [tentouEnviar, setTentouEnviar] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [avisoTipo, setAvisoTipo] = useState<"success" | "error">("error");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [carregando, setCarregando] = useState(false);
   const nomeValido = nome.trim().split(/\s+/).filter(Boolean).length >= 2;
   const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const senhaTamanho = senha.length >= 8;
-  const senhaLetra = /[a-zA-Z]/.test(senha);
-  const senhaNumero = /\d/.test(senha);
-  const senhaValida = senhaTamanho && senhaLetra && senhaNumero;
+  const senhaNaoNumerica = !/^\d+$/.test(senha);
+  const senhaValida = senhaTamanho && senhaNaoNumerica;
   const senhasIguais =
     confirmarSenha.length > 0 && senha === confirmarSenha;
-  const erroNome = tentouEnviar && !nomeValido;
-  const erroEmail = tentouEnviar && !emailValido;
-  const erroSenha = tentouEnviar && !senhaValida;
-  const erroConfirmacao = tentouEnviar && !senhasIguais;
+  const erroNome = tentouEnviar && (!nomeValido || !!fieldErrors.full_name);
+  const erroEmail = tentouEnviar && (!emailValido || !!fieldErrors.email);
+  const erroSenha = tentouEnviar && (!senhaValida || !!fieldErrors.password);
+  const erroConfirmacao = tentouEnviar && (!senhasIguais || !!fieldErrors.password_confirm);
   const campo =
     "min-h-12 w-full rounded-xl border bg-white py-3 pl-12 pr-4 text-sm text-gray-900 outline-none transition placeholder:text-gray-500 focus:border-[#2563eb] focus:ring-2 focus:ring-blue-100";
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTentouEnviar(true);
-    setAviso("");
+    setAviso(""); setAvisoTipo("error"); setFieldErrors({});
     if (!nomeValido || !emailValido || !senhaValida || !senhasIguais || carregando) {
       return;
     }
@@ -78,7 +79,7 @@ export default function CadastroUsuario() {
         password: senha,
         password_confirm: confirmarSenha,
       });
-      setAviso("Conta criada com sucesso! Verifique seu e-mail para ativá-la.");
+      setAvisoTipo("success"); setAviso("Conta criada com sucesso! Verifique seu e-mail para ativá-la.");
       setNome("");
       setEmail("");
       setTelefone("");
@@ -181,7 +182,7 @@ export default function CadastroUsuario() {
                   </div>
                   {erroNome && (
                     <p id="erro-nome" className="mt-2 text-xs text-red-700">
-                      Informe seu nome e sobrenome.
+                       {fieldErrors.full_name?.[0] ?? "Informe seu nome e sobrenome."} 
                     </p>
                   )}
                 </div>
@@ -407,11 +408,11 @@ export default function CadastroUsuario() {
                     texto="Pelo menos 8 caracteres"
                   />
                   <Requisito
-                    valido={senhaLetra}
+                    valido={/[A-Za-z]/.test(senha)}
                     texto="Pelo menos uma letra"
                   />
                   <Requisito
-                    valido={senhaNumero}
+                    valido={/\d/.test(senha)}
                     texto="Pelo menos um número"
                   />
                 </div>

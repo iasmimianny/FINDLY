@@ -1254,6 +1254,80 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 2. Rodar `npm run dev` em `frontend/` e acessar `http://localhost:3000`.
 
 <!-- ===================================================================== -->
+<!-- 2026-12-03 - Auditoria/remediação relatório Findly (Codex)            -->
+<!-- ===================================================================== -->
+
+## 2026-12-03 - Auditoria e remediação do relatório Findly
+
+### Resumo
+- Relatório `relatorio_avaliacao_findly.md` preservado como histórico (não alterado).
+- Criado tracker `docs/auditoria-remediacao-findly.md` com achados confirmados, gaps, pendências e validações.
+- Branch de trabalho: `audit/remediacao-relatorio-findly` (sem commit/push em main).
+
+### Segurança / backend
+- Honeypot: validação/normalização de IP, XFF só de proxies confiáveis, blocklist por chave com TTL, sem `time.sleep` síncrono, logs sanitizados (`backend/src/security/honeypot.py`, `settings.py`).
+- Contrato BFF->Django para IP confiável: `security.bff_client_ip.BffClientIpMiddleware` aceita `X-Findly-Client-IP` somente com `BFF_SHARED_SECRET` e `REMOTE_ADDR` confiável; remove XFF/X-Real-IP após confiança (`backend/src/security/bff_client_ip.py`, `settings.py`, BFF routes, compose/env).
+- Hardening: `DRF NUM_PROXIES`, headers seguros base, nginx `/media` com `X-Content-Type-Options` e CSP restritiva, `API_DOCS_ENABLED` gateado por env (default DEBUG), Argon2 adicionado, `MAX_IMAGE_PIXELS`, `MAX_PHOTOS_PER_ITEM`.
+- Push subscriptions: não expõe `p256dh/auth`, valida endpoint, reativa `is_active` no resubscribe.
+- Usuários: superuser não desativável por rota admin; revoga tokens em mudanças sensíveis (is_active/role/is_superuser).
+- Claims/antifraude: operador limitado a claims por custódia nos pontos operados; permissões de leitura/detalhe alinhadas; testes ajustados. `FoundItemSerializer` omite `description/found_location` para usuário não relacionado.
+- Manutenção: `flushexpiredtokens` e `celery.backend_cleanup` agendados; staticfiles usa `CompressedManifestStaticFilesStorage` (Whitenoise manifest).
+
+### Frontend / BFF
+- Login/segments BFF: Origin check, no-store, tratamento de upstream não-JSON; injeta headers BFF confiáveis quando `BFF_SHARED_SECRET` configurado.
+- Proxy: remove BOM/mojibake e `/` do matcher; valida JWT local (exp/role/token_type) antes de `/users/me`; refresh dedupe endurecido.
+- Cadastro: `ApiError.fieldErrors`, parse seguro, aviso erro/sucesso com role/cores, validação senha alinhada.
+- StaffReturns: leitura QR por câmera via `BarcodeDetector` com fallback manual.
+- NotificationCenter: polling com pausa em `document.hidden`, backoff em 429/erro, refresh por visibilidade.
+- Mídia: Next rewrite `/media/:path*` para `DJANGO_API_URL`; serializer retorna URL relativa.
+
+### Validação
+- Backend alvo: 104 passed (tasks/photos/claims/withdrawals/point_responsibility/notifications/users models+api).
+- Frontend: `npm run lint` OK, `npm run build` OK.
+- Docker prod: `compose config --quiet` OK com env dummy; sem stack Findly ativa e sem `.env.production` real no repo.
+
+### Pendências
+- Frontend: Next 16.5.0 + eslint-config-next 16.5.0 + `npm audit fix`; `npm audit --audit-level=high` sem vulnerabilidades.
+- Backend: Pillow 13.0.0; `pip-audit -r requirements.txt` sem vulnerabilidades conhecidas.
+- Validação completa backend em execução; smoke Docker dev/prod com env real ainda pendente.
+- Confirmar impacto UX do contrato antifraude no mural público.
+
+### Follow-up 2026-12-03 - revisão do filtro de busca
+
+- Revisão do OPUS via `agy` apontou que `mine=yes` liberava `description/found_location` na busca sem limitar aos próprios registros, pois o `BooleanWidget` do django-filter só aceita `1/true`.
+- `FoundItemSearchFilter` agora aceita apenas `1/true`, usa `view.search_fields` quando autorizado e `public_search_fields` no mural público.
+- `LostReportSearchFilter` removido: `LostReportSerializer` já expõe `description/lost_location` a autenticados e o queryset não é limitado; restringir a busca não protegia nada e piorava a busca pública. `LostReportViewSet` usa `SearchFilter` padrão.
+- Teste novo garante que `mine=yes` + busca por local oculto não retorna registros de terceiros.
+- Validação: `pytest test_found_items_api.py test_lost_reports_api.py -q` (30 passed); suíte completa `305 passed`; black/ruff OK; CI do PR #7 verde.
+- Smoke antifraude no stack dev via API: dono vê os campos, usuário não relacionado recebe vazio, operador/admin veem completo; `mine=yes` não libera busca sensível. Fallbacks do front cobertos por `node --test` (8 passed).
+- Higiene: `.gitignore` raiz criado e `package-lock.json` fantasma removido.
+- Retenção: `CELERY_RESULT_EXPIRES=604800` (7 dias) + `celery.backend_cleanup` diário às 04:30.
+- Pendência de produto: decidir se o mural de LostReport deve ocultar `description/lost_location` também no serializer (hoje expõe a autenticados).
+- Pendência operacional: smoke prod real depende de `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
+
+### E2E Playwright (mural antifraude)
+
+- Criado `frontend/playwright.config.ts` e `frontend/e2e/` com 4 cenários: fallback para usuário não relacionado, busca pública sem local/descrição ocultos, visão completa do dono e do operador.
+- Scripts `npm run test:e2e`, `test:e2e:ui` e `test:e2e:install`; alvo configurável por `E2E_BASE_URL`.
+- Workflow `.github/workflows/e2e.yml` sobe a stack via Docker Compose, roda `seed_demo`, instala Chromium e executa os testes; publica relatório em caso de falha.
+- `backend/.env.example` passou a incluir `web` em `DJANGO_ALLOWED_HOSTS` para o BFF alcançar `http://web:8000` no Docker dev.
+- Validação local: `npx playwright test` com `E2E_BASE_URL=http://localhost:3001` = 4 passed; `npm run lint` e `tsc --noEmit` OK.
+- O CI revelou um bug real no Docker: `request.nextUrl.origin` refletia `http://0.0.0.0:3000` e a checagem de origem devolvia 403 no login. Corrigido com `lib/same-origin.ts` (Host/X-Forwarded-*) em todas as rotas/proxies de escrita; regressão coberta em `frontend/tests/same-origin.test.cjs`.
+- CI final: Playwright antifraude 4/4 no Docker, backend e frontend verdes.
+- Observação: no host Windows/OneDrive o `next dev` dentro do container sofre `Watchpack EIO` no bind mount; para rodar E2E localmente use o Next no host ou reconstrua o container antes.
+
+### Follow-up 2026-12-03 - mural de perdidos e preparação de deploy
+
+- Decisão do produto: ocultar **somente o local** (`lost_location`) dos alertas de perda para usuários não relacionados; `description` permanece visível a autenticados.
+- `LostReportSerializer` zera `lost_location` para quem não é dono/operador/admin. `LostReportSearchFilter` foi reintroduzido com escopo por dono: a busca pública ignora o local; o dono ainda pesquisa o local dos próprios alertas; operador/admin buscam tudo.
+- Frontend: fallback "Local exato visível apenas para o dono" (achados mantêm "Local reservado para verificação").
+- E2E novo `frontend/e2e/lost-location.spec.ts` cobre não relacionado, dono e operador.
+- Validação: `pytest` 306 passed; `node --test` 71 passed; Playwright 7/7 contra `localhost:3001`.
+- Deploy preparado sem subir: `backend/scripts/check_prod_env.py` + alvos `make check-prod-env`/`prod-config`, guia `docs/deploy-producao.md`, `frontend/.env.example`, `.env.production.example` com Gmail, `localhost` no `DJANGO_ALLOWED_HOSTS`, `BFF_TRUSTED_PROXIES` documentado e `HTTP_BIND_ADDRESS=127.0.0.1`.
+- Validador: reprova o exemplo (placeholders) e aprova um env sintético com `docker compose config`; nenhum deploy real foi feito.
+- Fecha a pendência de produto do mural de perdidos. Permanece pendente o smoke real, que exige `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
+
+<!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->
 <!-- ===================================================================== -->
 

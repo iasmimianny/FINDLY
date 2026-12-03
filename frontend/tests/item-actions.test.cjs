@@ -9,7 +9,7 @@ const {NextRequest} = req("next/server");
 process.env.DJANGO_API_URL = "http://127.0.0.1:8001";
 function load(file) {
   const mod = {exports:{}};
-  new Function("require", "module", "exports", ts.transpileModule(fs.readFileSync(path.resolve(__dirname,"..",file),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(name => name === "./session-refresh" ? req("./lib/session-refresh.ts") : req(name),mod,mod.exports);
+  new Function("require", "module", "exports", ts.transpileModule(fs.readFileSync(path.resolve(__dirname,"..",file),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(name => name === "../../../../lib/same-origin" ? req("./lib/same-origin.ts") : name.startsWith("./") ? req(`./lib/${name.slice(2)}.ts`) : req(name),mod,mod.exports);
   return mod.exports;
 }
 const {proxyItems,validItemPath} = load("lib/items-proxy.ts");
@@ -76,4 +76,42 @@ test("public account proxy accepts only supported operations from the same origi
   } finally {
     global.fetch = previous;
   }
+});
+
+test("location fallbacks hide empty antifraud fields without hiding authorized data", () => {
+  const { itemLocationLabel, itemDescriptionLabel } = load("lib/items.ts");
+  const redactedFound = {
+    id: 1,
+    public_code: "ABCDEFGH23",
+    title: "Carteira",
+    description: "",
+    category: "carteiras",
+    category_display: "Carteiras e bolsas",
+    status: "EM_CUSTODIA",
+    status_display: "Em custódia",
+    found_location: "",
+    created_at: "2026-12-03T00:00:00Z",
+  };
+  assert.equal(itemLocationLabel(redactedFound, "found", false), "Local reservado para verificação");
+  assert.equal(
+    itemDescriptionLabel(redactedFound, "found", false),
+    "Descrição reservada para verificação de propriedade."
+  );
+  assert.equal(itemLocationLabel(redactedFound, "found", true), "Local não informado");
+  assert.equal(itemDescriptionLabel(redactedFound, "found", true), "Sem descrição informada.");
+
+  const authorizedFound = {
+    ...redactedFound,
+    description: "Couro marrom com zíper.",
+    found_location: "Bloco B",
+  };
+  assert.equal(itemLocationLabel(authorizedFound, "found", false), "Bloco B");
+  assert.equal(itemDescriptionLabel(authorizedFound, "found", false), "Couro marrom com zíper.");
+
+  const redactedLost = { ...redactedFound, found_location: undefined, lost_location: "" };
+  assert.equal(itemLocationLabel(redactedLost, "lost", false), "Local exato visível apenas para o dono");
+  assert.equal(itemLocationLabel(redactedLost, "lost", true), "Local não informado");
+
+  const authorizedLost = { ...redactedLost, lost_location: "Praça de alimentação" };
+  assert.equal(itemLocationLabel(authorizedLost, "lost", false), "Praça de alimentação");
 });

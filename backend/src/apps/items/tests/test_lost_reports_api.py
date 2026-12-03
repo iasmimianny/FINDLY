@@ -130,6 +130,49 @@ def test_list_filters_and_search(auth_client, common_user, other_user, lost_repo
     assert mine.json()["results"][0]["owner"]["id"] == common_user.id
 
 
+def test_hides_lost_location_from_unrelated_users(
+    auth_client, other_client, operator_client, admin_client, lost_report
+):
+    owner = auth_client.get(detail_url(lost_report)).json()
+    assert owner["lost_location"] == lost_report.lost_location
+
+    unrelated = other_client.get(detail_url(lost_report)).json()
+    assert unrelated["lost_location"] == ""
+    assert unrelated["description"] == lost_report.description
+
+    listed = other_client.get(reverse("items:lost-report-list")).json()
+    assert listed["count"] == 1
+    assert listed["results"][0]["lost_location"] == ""
+
+    for client in (operator_client, admin_client):
+        data = client.get(detail_url(lost_report)).json()
+        assert data["lost_location"] == lost_report.lost_location
+
+
+def test_search_cannot_infer_hidden_lost_location(
+    auth_client, other_client, operator_client, lost_report
+):
+    secret_term = "Estacionamento"
+
+    unrelated = other_client.get(
+        reverse("items:lost-report-list"), {"search": secret_term}
+    )
+    assert unrelated.json()["count"] == 0
+
+    owner = auth_client.get(reverse("items:lost-report-list"), {"search": secret_term})
+    assert owner.json()["count"] == 1
+
+    operator = operator_client.get(
+        reverse("items:lost-report-list"), {"search": secret_term}
+    )
+    assert operator.json()["count"] == 1
+
+    public_field = other_client.get(
+        reverse("items:lost-report-list"), {"search": "Chaves"}
+    )
+    assert public_field.json()["count"] == 1
+
+
 def test_delete_is_not_allowed(auth_client, lost_report):
     response = auth_client.delete(detail_url(lost_report))
     assert response.status_code == 405

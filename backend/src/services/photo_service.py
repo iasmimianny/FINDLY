@@ -17,13 +17,26 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+# Limite defensivo contra bombas de descompressão (ajustável via env/settings se necessário).
+MAX_IMAGE_PIXELS = getattr(settings, "MAX_IMAGE_PIXELS", 25_000_000)
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 MAX_DIMENSION = 1600  # px (maior lado)
 JPEG_QUALITY = 85
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def max_upload_bytes() -> int:
+    mb = getattr(settings, "MAX_UPLOAD_SIZE_MB", 5)
+    try:
+        mb = int(mb)
+    except (TypeError, ValueError):
+        mb = 5
+    return max(1, mb) * 1024 * 1024
 
 
 class PhotoValidationError(ValueError):
@@ -43,20 +56,30 @@ def validate_upload(uploaded_file) -> None:
         )
 
     size = getattr(uploaded_file, "size", 0) or 0
-    if size > MAX_UPLOAD_BYTES:
-        limit_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+    max_bytes = max_upload_bytes()
+    if size > max_bytes:
+        limit_mb = max(1, max_bytes // (1024 * 1024))
         raise PhotoValidationError(f"A imagem deve ter no máximo {limit_mb} MB.")
 
     try:
         uploaded_file.seek(0)
         with Image.open(uploaded_file) as image:
             image.verify()
+        uploaded_file.seek(0)
+        with Image.open(uploaded_file) as image:
+            width, height = image.size
+            if width * height > MAX_IMAGE_PIXELS:
+                raise PhotoValidationError(
+                    "Imagem muito grande para processamento seguro."
+                )
+    except PhotoValidationError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise PhotoValidationError("Imagem grande demais para processamento.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise PhotoValidationError(
             "O arquivo enviado não é uma imagem válida."
         ) from exc
-    except Image.DecompressionBombError as exc:  # pragma: no cover - defesa
-        raise PhotoValidationError("Imagem grande demais para processamento.") from exc
     finally:
         uploaded_file.seek(0)
 

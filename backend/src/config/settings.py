@@ -194,6 +194,13 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+]
+
 # Exige confirmação de e-mail antes do primeiro login (a conta nasce inativa e
 # é ativada em `/api/auth/verify-email/`).
 AUTH_REQUIRE_EMAIL_VERIFICATION = env.bool(
@@ -233,7 +240,9 @@ REST_FRAMEWORK = {
         "auth": env("THROTTLE_AUTH", default="20/min"),
         "register": env("THROTTLE_REGISTER", default="5/hour"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
-    },
+    },  # Configure conforme a quantidade de proxies confiáveis à frente do Django.
+    # 0 = não confia em X-Forwarded-For para throttling.
+    "NUM_PROXIES": env.int("DRF_NUM_PROXIES", default=0),
 }
 
 SIMPLE_JWT = {
@@ -250,6 +259,8 @@ SIMPLE_JWT = {
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
 }
+
+API_DOCS_ENABLED = env.bool("API_DOCS_ENABLED", default=DEBUG)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Findly API",
@@ -276,44 +287,37 @@ CORS_ALLOW_CREDENTIALS = env.bool("CORS_ALLOW_CREDENTIALS", default=True)
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
 # --- Admin seguro + Honeypot -------------------------------------------------
-# O Django Admin NÃO fica em /admin/ (o caminho mais atacado). Ele é movido para
 # um caminho secreto (DJANGO_ADMIN_URL) e o clássico /admin/ vira um honeypot que
-# registra as tentativas. Gere um caminho aleatório com: make gen-secret
+# registra e bloqueia acessos.
 DJANGO_ADMIN_URL = env("DJANGO_ADMIN_URL", default="painel-interno").strip("/") + "/"
-
 HONEYPOT_ENABLED = env.bool("HONEYPOT_ENABLED", default=True)
-# "Tarpit": atraso (segundos) imposto a quem cai na isca (0 = desativado).
-HONEYPOT_DELAY_SECONDS = env.float("HONEYPOT_DELAY_SECONDS", default=0.0)
-# Nº de acessos que faz um IP entrar na blocklist; 0 desativa o bloqueio.
+# "Tarpit" síncrono foi descontinuado por segurança operacional (bloqueia workers WSGI).
+# Mantemos a variável por compatibilidade, mas ela é ignorada pela view.
+HONEYPOT_DELAY_SECONDS = env.int("HONEYPOT_DELAY_SECONDS", default=0)
 HONEYPOT_BLOCK_THRESHOLD = env.int("HONEYPOT_BLOCK_THRESHOLD", default=5)
-# Tempo (segundos) que conta para o limite e para a expiração da blocklist.
 HONEYPOT_BLOCK_TTL_SECONDS = env.int("HONEYPOT_BLOCK_TTL_SECONDS", default=86400)
-# Tamanho máximo do histórico de eventos mantido no Redis.
-HONEYPOT_MAX_EVENTS = env.int("HONEYPOT_MAX_EVENTS", default=1000)
-# Registra o usuário tentado no login falso (a senha vira hash + tamanho).
 HONEYPOT_LOG_CREDENTIALS = env.bool("HONEYPOT_LOG_CREDENTIALS", default=True)
-# Guarda a senha tentada em texto puro (default: apenas sha256 + tamanho).
 HONEYPOT_CAPTURE_PASSWORD_PLAINTEXT = env.bool(
     "HONEYPOT_CAPTURE_PASSWORD_PLAINTEXT", default=False
 )
-# IPs que nunca são bloqueados (evita auto-bloqueio em desenvolvimento).
 HONEYPOT_TRUSTED_IPS = env.list(
     "HONEYPOT_TRUSTED_IPS", default=["127.0.0.1", "::1", "localhost"]
 )
-# Se True, bloqueia também faixas privadas/loopback (cuidado: pode se auto-bloquear).
+# Proxies confiáveis dos quais X-Forwarded-For/X-Real-IP podem ser considerados.
+# Em produção, defina explicitamente os IPs da borda/nginx.
+HONEYPOT_TRUSTED_PROXIES = env.list("HONEYPOT_TRUSTED_PROXIES", default=[])
 HONEYPOT_BLOCK_PRIVATE_IPS = env.bool("HONEYPOT_BLOCK_PRIVATE_IPS", default=False)
-# Caminhos "isca" comuns varridos por scanners (registra e devolve 404).
+HONEYPOT_MAX_EVENTS = env.int("HONEYPOT_MAX_EVENTS", default=500)
 HONEYPOT_EXTRA_PATHS = env.list(
-    "HONEYPOT_EXTRA_PATHS",
-    default=[
-        "wp-admin",
-        "wp-login.php",
-        "phpmyadmin",
-        ".env",
-        "admin.php",
-        "config.php",
-    ],
+    "HONEYPOT_EXTRA_PATHS", default=["wp-admin/", "wp-login.php", ".env"]
 )
+
+# Contrato BFF->Django: o BFF pode encaminhar o IP real do cliente apenas com segredo
+# compartilhado e quando o chamador remoto é confiável (localhost/proxy interno).
+BFF_SHARED_SECRET = env("BFF_SHARED_SECRET", default="")
+BFF_CLIENT_IP_HEADER = env("BFF_CLIENT_IP_HEADER", default="HTTP_X_FINDLY_CLIENT_IP")
+BFF_SECRET_HEADER = env("BFF_SECRET_HEADER", default="HTTP_X_FINDLY_BFF_SECRET")
+BFF_TRUSTED_PROXIES = env.list("BFF_TRUSTED_PROXIES", default=HONEYPOT_TRUSTED_PROXIES)
 
 # ===========================================================================
 # 10. Internacionalização
@@ -349,6 +353,7 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60
 CELERY_RESULT_EXTENDED = True
+CELERY_RESULT_EXPIRES = env.int("CELERY_RESULT_EXPIRES", default=60 * 60 * 24 * 7)
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 
 EMAIL_BACKEND = env(
@@ -408,12 +413,16 @@ MEDIA_ROOT = PROJECT_ROOT / "media"
 
 # Limite de upload usado pelo Serviço de Fotos.
 MAX_UPLOAD_SIZE_MB = env.int("MAX_UPLOAD_SIZE_MB", default=5)
+MAX_PHOTOS_PER_ITEM = env.int("MAX_PHOTOS_PER_ITEM", default=5)
 DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 
+WHITENOISE_MANIFEST_STRICT = False
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
 }
 
 # ===========================================================================
@@ -468,6 +477,15 @@ LOGGING = {
 # ===========================================================================
 # Endurecimento para produção (somente quando DEBUG=False)
 # ===========================================================================
+# Hardening base (seguro também em dev; pode ser ajustado por env).
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = env("SECURE_REFERRER_POLICY", default="same-origin")
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = env("SESSION_COOKIE_SAMESITE", default="Lax")
+CSRF_COOKIE_SAMESITE = env("CSRF_COOKIE_SAMESITE", default="Lax")
+
 if not DEBUG:
     SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
     SESSION_COOKIE_SECURE = True

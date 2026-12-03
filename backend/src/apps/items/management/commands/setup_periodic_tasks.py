@@ -35,6 +35,18 @@ PERIODIC_TASKS: tuple[tuple[str, str, str, str], ...] = (
         "3",
         "30",
     ),
+    (
+        "Findly - limpar tokens JWT expirados",
+        "rest_framework_simplejwt.token_blacklist.tasks.flushexpiredtokens",
+        "4",
+        "0",
+    ),
+    (
+        "Findly - limpar resultados Celery expirados",
+        "celery.backend_cleanup",
+        "4",
+        "30",
+    ),
 )
 
 

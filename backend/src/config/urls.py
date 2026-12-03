@@ -31,16 +31,22 @@ urlpatterns = [
     # O admin real fica em DJANGO_ADMIN_URL (ex.: /painel-interno/).
     path(settings.DJANGO_ADMIN_URL, admin.site.urls),
     # --- Documentação OpenAPI ----------------------------------------------
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path(
-        "api/docs/",
-        SpectacularSwaggerView.as_view(url_name="schema"),
-        name="swagger-ui",
-    ),
-    path(
-        "api/redoc/",
-        SpectacularRedocView.as_view(url_name="schema"),
-        name="redoc",
+    *(
+        [
+            path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+            path(
+                "api/docs/",
+                SpectacularSwaggerView.as_view(url_name="schema"),
+                name="swagger-ui",
+            ),
+            path(
+                "api/redoc/",
+                SpectacularRedocView.as_view(url_name="schema"),
+                name="redoc",
+            ),
+        ]
+        if settings.API_DOCS_ENABLED
+        else []
     ),
     # --- Autenticação (JWT) -------------------------------------------------
     path("api/auth/", include("apps.authentication.urls")),

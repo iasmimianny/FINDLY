@@ -2,7 +2,7 @@ name: Frontend CI
 
 on:
   push:
-    branches: [main, felipe]
+    branches: [main, felipe, audit/remediacao-relatorio-findly]
     paths: ["frontend/**", ".github/workflows/frontend-ci.yml"]
   pull_request:
     branches: [main, felipe]
@@ -28,4 +28,5 @@ jobs:
       - run: npm run lint
       - run: npx --no-install tsc --noEmit --incremental false
       - run: node --test tests/*.test.cjs
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run build

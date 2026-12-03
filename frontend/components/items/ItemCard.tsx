@@ -16,6 +16,8 @@ import FoundItemModal from "./FoundItemModal";
 
 import {
   itemDate,
+  itemDescriptionLabel,
+  itemLocationLabel,
   muralActions,
   type Item,
   type ItemKind,
@@ -84,7 +86,7 @@ export default function ItemCard({
           <span className="inline-flex items-center gap-2">
             <MapPin size={16} />
 
-            {item.found_location ?? item.lost_location}
+            {itemLocationLabel(item, kind, mine)}
           </span>
 
           <span className="inline-flex items-center gap-2">
@@ -100,7 +102,7 @@ export default function ItemCard({
           </summary>
 
           <p className="mt-3 whitespace-pre-wrap break-words leading-6 text-gray-700">
-            {item.description}
+            {itemDescriptionLabel(item, kind, mine)}
           </p>
 
           {item.contact_note && (

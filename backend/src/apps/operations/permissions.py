@@ -18,15 +18,25 @@ class CanViewCustody(BasePermission):
 
 
 class CanViewClaim(BasePermission):
-    """Detalhe do claim: autor do claim, operador ou administrador."""
+    """Detalhe do claim: autor do claim, operador responsável ou administrador."""
 
-    message = "Apenas o autor da reivindicação, operadores ou administradores."
+    message = (
+        "Apenas o autor da reivindicação, operadores responsáveis ou administradores."
+    )
 
     def has_object_permission(self, request, view, obj) -> bool:
         user = request.user
         if not user or not user.is_authenticated:
             return False
-        return user.is_admin or user.is_operator or obj.claimant_id == user.pk
+        if user.is_admin or obj.claimant_id == user.pk:
+            return True
+        if user.is_operator:
+            item = obj.item
+            cp_id = getattr(item, "collection_point_id", None)
+            if cp_id and user.collection_points.filter(pk=cp_id).exists():
+                return True
+            return user.collection_points.filter(custody_records__item=item).exists()
+        return False
 
 
 class IsClaimantOrAdmin(BasePermission):

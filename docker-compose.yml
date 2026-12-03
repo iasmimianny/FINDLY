@@ -1,0 +1,204 @@
+# =============================================================================
+# Findly — Orquestração local (monorepo: backend + frontend)
+# =============================================================================
+# Sobe tudo:            make up
+# Só backend:           make up-back
+# Só frontend:          make up-front
+# Derrubar tudo:        make down
+#
+# Backend: Django (:8000), Celery worker/beat, Postgres (:5433) e Redis (:6379).
+# Frontend: Next.js (:3000), apontando para o backend via DJANGO_API_URL.
+# =============================================================================
+name: findly
+
+x-app-environment: &app-environment
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+
+services:
+  # ---------------------------------------------------------------------------
+  # Banco de dados relacional
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:15-alpine
+    container_name: findly_db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-findly}
+      POSTGRES_USER: ${POSTGRES_USER:-findly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-findly}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-findly} -d ${POSTGRES_DB:-findly}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Redis: cache, broker e result backend do Celery
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: findly_redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Migrações (one-shot)
+  # ---------------------------------------------------------------------------
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: findly_migrate
+    command: sh -c "python manage.py migrate --noinput && python manage.py setup_periodic_tasks"
+    env_file:
+      - ./backend/.env
+    environment:
+      <<: *app-environment
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - findly_network
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Aplicação Django
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: findly_web
+    command: python manage.py runserver 0.0.0.0:8000
+    env_file:
+      - ./backend/.env
+    environment:
+      <<: *app-environment
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - ./backend:/app
+      - media_volume:/app/media
+      - static_volume:/app/staticfiles
+      - logs_volume:/app/logs
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Celery worker
+  # ---------------------------------------------------------------------------
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: findly_worker
+    command: celery -A config worker -l info
+    env_file:
+      - ./backend/.env
+    environment:
+      <<: *app-environment
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - ./backend:/app
+      - media_volume:/app/media
+      - logs_volume:/app/logs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Celery beat
+  # ---------------------------------------------------------------------------
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: findly_beat
+    command: celery -A config beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    env_file:
+      - ./backend/.env
+    environment:
+      <<: *app-environment
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - ./backend:/app
+      - logs_volume:/app/logs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Frontend Next.js (dev). Para build de produção, troque target para
+  # "runner" e remova o volume do código-fonte.
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    container_name: findly_frontend
+    environment:
+      # O browser chama /api/... no próprio Next; o proxy SSR do Next encaminha
+      # para o backend na rede interna do Docker.
+      DJANGO_API_URL: http://web:8000
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-dev-bff-shared-secret}
+      NEXT_PUBLIC_API_URL: ""
+      NODE_ENV: development
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+      - frontend_next:/app/.next
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - web
+    networks:
+      - findly_network
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_volume:
+  static_volume:
+  logs_volume:
+  frontend_node_modules:
+  frontend_next:
+
+networks:
+  findly_network:
+    driver: bridge

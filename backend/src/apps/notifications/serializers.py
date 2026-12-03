@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from services import push_service
+
 from .models import Notification, PushSubscription
 
 
@@ -47,6 +49,13 @@ class PushSubscriptionSerializer(serializers.ModelSerializer):
         # padrão revelando que o endpoint já existe para outro usuário.
         extra_kwargs = {"endpoint": {"validators": []}}
 
+    def validate_endpoint(self, value: str) -> str:
+        if not push_service.is_supported_endpoint(value):
+            raise serializers.ValidationError(
+                "Endpoint de push não suportado. Use HTTPS de um provedor conhecido."
+            )
+        return value
+
     def create(self, validated_data):
         keys = validated_data.pop("keys")
         endpoint = validated_data.pop("endpoint")
@@ -58,15 +67,15 @@ class PushSubscriptionSerializer(serializers.ModelSerializer):
                 "user": user,
                 "p256dh": keys["p256dh"],
                 "auth": keys["auth"],
+                "is_active": True,
                 **validated_data,
             },
         )
         return subscription
 
     def to_representation(self, instance: PushSubscription) -> dict:
-        data = super().to_representation(instance)
-        data["keys"] = {"p256dh": instance.p256dh, "auth": instance.auth}
-        return data
+        # Nunca expor chaves Web Push secretas em respostas da API.
+        return super().to_representation(instance)
 
 
 # ---------------------------------------------------------------------------

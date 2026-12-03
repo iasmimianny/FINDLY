@@ -112,23 +112,35 @@ class UserViewSet(
         return UserSerializer
 
     def perform_update(self, serializer):
+        previous = (
+            User.objects.filter(pk=serializer.instance.pk)
+            .values("is_active", "role", "is_superuser")
+            .first()
+        )
         user = serializer.save()
 
-        # Conta desativada perde imediatamente as sessões: o token de acesso
-        # deixa de autenticar (JWTAuthentication exige ``is_active``) e os
-        # refresh tokens vão para a blacklist.
-        if not user.is_active:
+        sensitive_change = bool(
+            previous
+            and (
+                previous["is_active"] != user.is_active
+                or previous["role"] != user.role
+                or previous["is_superuser"] != user.is_superuser
+            )
+        )
+        if sensitive_change:
             from apps.authentication.services import blacklist_user_tokens
 
             try:
                 revoked = blacklist_user_tokens(user)
-            except Exception:  # pragma: no cover - falha de cache/DB não desfaz a ação
+            except Exception:  # pragma: no cover
                 logger.exception(
-                    "Falha ao revogar tokens do usuário desativado (user=%s).", user.pk
+                    "Falha ao revogar tokens após mudança sensível (user=%s).", user.pk
                 )
             else:
                 logger.info(
-                    "Usuário desativado (user=%s, tokens revogados=%s).",
+                    "Mudança sensível em usuário (user=%s, active=%s, role=%s, tokens revogados=%s).",
                     user.pk,
+                    user.is_active,
+                    user.role,
                     revoked,
                 )

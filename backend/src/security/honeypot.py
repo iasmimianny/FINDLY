@@ -34,7 +34,8 @@ logger = logging.getLogger("findly.security.honeypot")
 
 # Chaves usadas no Redis (cache "default").
 EVENTS_KEY = "honeypot:events"
-BLOCKLIST_KEY = "honeypot:blocklist"
+BLOCKLIST_KEY = "honeypot:blocklist"  # legado
+BLOCK_KEY = "honeypot:blocked:{ip}"
 HITS_KEY = "honeypot:ip:{ip}:hits"
 
 
@@ -51,12 +52,54 @@ def _redis():
 # ---------------------------------------------------------------------------
 # Identificação de rede
 # ---------------------------------------------------------------------------
+def _normalize_ip(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    candidate = raw.strip()
+    if not candidate:
+        return None
+    # X-Forwarded-For pode conter múltiplos IPs; o chamador escolhe qual parte usar.
+    if "," in candidate:
+        candidate = candidate.split(",")[0].strip()
+    # Endereços com porta ("1.2.3.4:1234" ou "[::1]:1234").
+    if candidate.startswith("[") and "]" in candidate:
+        candidate = candidate[1 : candidate.index("]")]
+    elif candidate.count(":") == 1 and "." in candidate:
+        host, _, port = candidate.rpartition(":")
+        if port.isdigit():
+            candidate = host
+    try:
+        return str(ip_address(candidate))
+    except ValueError:
+        return None
+
+
 def get_client_ip(request: HttpRequest) -> str:
-    """Extrai o IP do cliente, respeitando ``X-Forwarded-For`` (proxy)."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "0.0.0.0")
+    """Extrai o IP do cliente de forma defensiva.
+
+    Por padrão usa ``REMOTE_ADDR``. Só confia em ``X-Forwarded-For`` quando o
+    remetente imediato (REMOTE_ADDR) está em ``HONEYPOT_TRUSTED_PROXIES``.
+    Isso evita spoofing trivial do header por clientes diretos.
+    """
+    remote = _normalize_ip(request.META.get("REMOTE_ADDR")) or "0.0.0.0"
+    trusted_proxies = {
+        normalized
+        for normalized in (
+            _normalize_ip(ip)
+            for ip in getattr(settings, "HONEYPOT_TRUSTED_PROXIES", ())
+        )
+        if normalized
+    }
+    if remote in trusted_proxies:
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        for part in forwarded.split(","):
+            normalized = _normalize_ip(part)
+            if normalized:
+                return normalized
+        real_ip = _normalize_ip(request.META.get("HTTP_X_REAL_IP"))
+        if real_ip:
+            return real_ip
+    return remote
 
 
 def _is_private(ip: str) -> bool:
@@ -75,55 +118,97 @@ def is_trusted(ip: str) -> bool:
 # ---------------------------------------------------------------------------
 # Blocklist
 # ---------------------------------------------------------------------------
-def is_blocked(ip: str) -> bool:
+def _ip_ttl_seconds() -> int:
     try:
-        return bool(_redis().sismember(BLOCKLIST_KEY, ip))
-    except Exception:  # Redis indisponível → não bloqueia
+        return max(1, int(settings.HONEYPOT_BLOCK_TTL_SECONDS))
+    except Exception:
+        return 86400
+
+
+def is_blocked(ip: str) -> bool:
+    normalized = _normalize_ip(ip)
+    if not normalized:
+        return False
+    try:
+        conn = _redis()
+        if conn.get(BLOCK_KEY.format(ip=normalized)):
+            return True
+        return bool(conn.sismember(BLOCKLIST_KEY, normalized))
+    except Exception:
         logger.debug("Honeypot: falha ao consultar a blocklist.", exc_info=True)
         return False
 
 
 def should_block(ip: str) -> bool:
-    """Decide se um IP deve ser barrado agora (usado pelo middleware)."""
-    if is_trusted(ip):
+    normalized = _normalize_ip(ip)
+    if not normalized:
         return False
-    if _is_private(ip) and not settings.HONEYPOT_BLOCK_PRIVATE_IPS:
+    if is_trusted(normalized):
         return False
-    return is_blocked(ip)
+    if _is_private(normalized) and not settings.HONEYPOT_BLOCK_PRIVATE_IPS:
+        return False
+    return is_blocked(normalized)
 
 
 def block_ip(ip: str) -> None:
+    normalized = _normalize_ip(ip)
+    if not normalized:
+        return
     try:
-        _redis().sadd(BLOCKLIST_KEY, ip)
-        logger.warning("Honeypot: IP bloqueado -> %s", ip)
+        conn = _redis()
+        ttl = _ip_ttl_seconds()
+        conn.set(BLOCK_KEY.format(ip=normalized), "1", ex=ttl)
+        conn.srem(BLOCKLIST_KEY, normalized)
+        logger.warning("Honeypot: IP bloqueado por %ss -> %r", ttl, normalized)
     except Exception:
-        logger.debug("Honeypot: falha ao bloquear o IP %s.", ip, exc_info=True)
+        logger.debug("Honeypot: falha ao bloquear o IP %r.", normalized, exc_info=True)
 
 
 def unblock_ip(ip: str) -> bool:
+    normalized = _normalize_ip(ip)
+    if not normalized:
+        return False
     try:
-        return bool(_redis().srem(BLOCKLIST_KEY, ip))
+        conn = _redis()
+        removed = bool(conn.delete(BLOCK_KEY.format(ip=normalized)))
+        removed = bool(conn.srem(BLOCKLIST_KEY, normalized)) or removed
+        return removed
     except Exception:
         return False
 
 
 def blocked_ips() -> list[str]:
     try:
-        members = _redis().smembers(BLOCKLIST_KEY)
+        conn = _redis()
+        ips: set[str] = set()
+        for key in conn.scan_iter(match="honeypot:blocked:*", count=200):
+            raw = key.decode() if isinstance(key, bytes) else str(key)
+            ip = raw.rsplit(":", 1)[-1]
+            normalized = _normalize_ip(ip)
+            if normalized:
+                ips.add(normalized)
+        for member in conn.smembers(BLOCKLIST_KEY):
+            raw = member.decode() if isinstance(member, bytes) else str(member)
+            normalized = _normalize_ip(raw)
+            if normalized:
+                ips.add(normalized)
     except Exception:
         return []
-    return sorted(m.decode() if isinstance(m, bytes) else m for m in members)
+    return sorted(ips)
 
 
 # ---------------------------------------------------------------------------
 # Contadores e histórico de eventos
 # ---------------------------------------------------------------------------
 def _register_hit(ip: str) -> int:
+    normalized = _normalize_ip(ip)
+    if not normalized:
+        return 0
     try:
         conn = _redis()
-        key = HITS_KEY.format(ip=ip)
+        key = HITS_KEY.format(ip=normalized)
         hits = conn.incr(key)
-        conn.expire(key, settings.HONEYPOT_BLOCK_TTL_SECONDS)
+        conn.expire(key, _ip_ttl_seconds())
         return int(hits)
     except Exception:
         return 0
@@ -181,13 +266,24 @@ def record_attempt(
 ) -> dict:
     """Registra uma tentativa de acesso indevido e aplica o bloqueio se preciso."""
     ip = get_client_ip(request)
+    safe_path = request.get_full_path()[:512].replace("\n", "\\n").replace("\r", "\\r")
+    safe_ua = (
+        str(request.META.get("HTTP_USER_AGENT", ""))[:512]
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
+    safe_referer = (
+        str(request.META.get("HTTP_REFERER", ""))[:512]
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
     event: dict = {
         "timestamp": datetime.now(UTC).isoformat(),
         "ip": ip,
         "method": request.method,
-        "path": request.get_full_path(),
-        "user_agent": request.META.get("HTTP_USER_AGENT", ""),
-        "referer": request.META.get("HTTP_REFERER", ""),
+        "path": safe_path,
+        "user_agent": safe_ua,
+        "referer": safe_referer,
         "kind": kind,
     }
     if extra:
@@ -197,7 +293,7 @@ def record_attempt(
     event["hits"] = hits
 
     logger.warning(
-        "Honeypot [%s] ip=%s method=%s path=%s hits=%s user_agent=%r%s",
+        "Honeypot [%s] ip=%r method=%s path=%r hits=%s user_agent=%r%s",
         kind,
         ip,
         event["method"],
@@ -213,8 +309,16 @@ def record_attempt(
 
     _store_event(event)
 
-    if hits and hits >= settings.HONEYPOT_BLOCK_THRESHOLD:
-        block_ip(ip)
+    threshold = max(1, int(getattr(settings, "HONEYPOT_BLOCK_THRESHOLD", 5)))
+    if hits and hits >= threshold and should_block(ip) is False and not is_trusted(ip):
+        # should_block False pode ser por IP privado/trusted; block_ip revalida/normaliza.
+        pass
+    if hits and hits >= threshold:
+        # block_ip valida trusted/private/normalização.
+        if not is_trusted(ip) and (
+            settings.HONEYPOT_BLOCK_PRIVATE_IPS or not _is_private(ip)
+        ):
+            block_ip(ip)
 
     return event
 

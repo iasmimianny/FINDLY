@@ -1,4 +1,5 @@
 import { refreshSession } from "./session-refresh";
+import { isSameOrigin } from "./same-origin";
 import { NextRequest, NextResponse } from "next/server";
 
 const API_URL = (
@@ -160,10 +161,7 @@ export async function staffResponse(
 
   const write = request.method !== "GET";
 
-  if (
-    write &&
-    request.headers.get("origin") !== request.nextUrl.origin
-  )
+  if (write && !isSameOrigin(request))
     return NextResponse.json(
       { detail: "Origem da solicitação inválida." },
       { status: 403, headers }

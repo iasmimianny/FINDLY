@@ -102,48 +102,61 @@ export function NotificationDropdown({
 
   useEffect(() => {
     let active = true;
+    let loading = false;
+    let backoffMs = REFRESH_INTERVAL;
+    let timer: number | undefined;
 
     async function loadUnreadCount() {
+      if (loading || document.hidden) return;
+      loading = true;
       try {
         const count = await getUnreadCount();
-
-        if (active) {
-          setUnreadCount(count);
-        }
-      } catch {
-        // Mantém o último contador válido.
+        if (active) setUnreadCount(count);
+        backoffMs = REFRESH_INTERVAL;
+      } catch (err) {
+        const status = (err as any)?.status;
+        backoffMs = status === 429 ? Math.min(backoffMs * 2, 120000) : REFRESH_INTERVAL;
+      } finally {
+        loading = false;
       }
     }
 
-    loadUnreadCount();
+    function schedule() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        await loadUnreadCount();
+        if (active) schedule();
+      }, backoffMs);
+    }
 
-    const interval = window.setInterval(loadUnreadCount, REFRESH_INTERVAL);
+    void loadUnreadCount().then(() => { if (active) schedule(); });
 
     function handleChanges() {
+      backoffMs = REFRESH_INTERVAL;
       void loadUnreadCount();
-      setVersion((previous) => previous + 1);
+      if (open) setVersion((previous) => previous + 1);
+    }
+    function handleVisibility() {
+      if (!document.hidden) { backoffMs = REFRESH_INTERVAL; void loadUnreadCount(); }
     }
 
     window.addEventListener(NOTIFICATION_EVENT, handleChanges);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       active = false;
-
-      window.clearInterval(interval);
-
+      window.clearTimeout(timer);
       window.removeEventListener(NOTIFICATION_EVENT, handleChanges);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
+  }, [open]);
 
-  // Atualiza a lista enquanto o dropdown estiver aberto.
-
+  // Atualiza a lista enquanto o dropdown estiver aberto, sem polling duplicado agressivo.
   useEffect(() => {
     if (!open) return;
-
     const interval = window.setInterval(() => {
-      setVersion((previous) => previous + 1);
-    }, REFRESH_INTERVAL);
-
+      if (!document.hidden) setVersion((previous) => previous + 1);
+    }, REFRESH_INTERVAL * 2);
     return () => window.clearInterval(interval);
   }, [open]);
 

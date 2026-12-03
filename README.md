@@ -100,12 +100,32 @@ Acesse:
 
 Para utilizar as funcionalidades integradas, o backend também deve estar configurado e em execução.
 
+### 4. Rodar os testes E2E (Playwright)
+
+Com a stack no ar e os dados demo carregados:
+
+```bash
+docker compose exec -T web python manage.py seed_demo
+cd frontend
+npx playwright install chromium   # só na primeira vez
+npm run test:e2e
+```
+
+O alvo padrão é `http://localhost:3000`. Para apontar para outro endereço:
+
+```bash
+E2E_BASE_URL=http://localhost:3001 npm run test:e2e
+```
+
+Os testes cobrem o contrato antifraude do mural: fallback para usuários não relacionados, busca pública sem local/descrição sensíveis e visão completa para dono/operador. O workflow `E2E (Playwright)` roda o mesmo cenário no CI.
+
 ## 📚 Documentação
 
 Cada aplicação possui sua própria documentação técnica:
 
 - [📘 Documentação do Frontend](./frontend/README.md)
 - [📗 Documentação do Backend](./backend/README.md)
+- [🚀 Guia de deploy de produção](./docs/deploy-producao.md)
 
 ## 🔐 Segurança
 

@@ -19,9 +19,14 @@ name: findly-prod
 x-app-environment: &app-environment
   POSTGRES_HOST: db
   POSTGRES_PORT: "5432"
-  REDIS_URL: redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD em .env.production}@redis:6379/0
-  CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD em .env.production}@redis:6379/1
-  CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD em .env.production}@redis:6379/2
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Defina REDIS_PASSWORD em .env.production}@redis:6379/0
+  CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?Defina REDIS_PASSWORD em .env.production}@redis:6379/1
+  CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?Defina REDIS_PASSWORD em .env.production}@redis:6379/2
+  CELERY_RESULT_EXPIRES: ${CELERY_RESULT_EXPIRES:-604800}
+  DRF_NUM_PROXIES: ${DRF_NUM_PROXIES:-1}
+  API_DOCS_ENABLED: ${API_DOCS_ENABLED:-False}
+  BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-}
+  BFF_TRUSTED_PROXIES: ${BFF_TRUSTED_PROXIES:-}
 
 x-app-build: &app-build
   context: .
