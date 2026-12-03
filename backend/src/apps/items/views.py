@@ -294,6 +294,21 @@ class FoundItemViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class LostReportSearchFilter(SearchFilter):
+    """Evita inferência por busca em campos sensíveis no mural público."""
+
+    def get_search_fields(self, view, request):
+        user = getattr(request, "user", None)
+        mine = str(request.query_params.get("mine", "")).lower() in {"1", "true", "yes"}
+        if (
+            user
+            and user.is_authenticated
+            and (user.is_admin or user.is_operator or mine)
+        ):
+            return ["title", "description", "lost_location", "public_code"]
+        return ["title", "public_code"]
+
+
 @extend_schema_view(
     list=extend_schema(
         tags=["items"],
@@ -339,7 +354,7 @@ class LostReportViewSet(
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
-    filter_backends = [DjangoFilterBackend, FoundItemSearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, LostReportSearchFilter, OrderingFilter]
     filterset_class = LostReportFilter
     search_fields = ["title", "description", "lost_location", "public_code"]
     ordering_fields = ["created_at", "lost_at", "title", "status"]
