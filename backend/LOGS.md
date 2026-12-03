@@ -1316,6 +1316,16 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - CI final: Playwright antifraude 4/4 no Docker, backend e frontend verdes.
 - Observação: no host Windows/OneDrive o `next dev` dentro do container sofre `Watchpack EIO` no bind mount; para rodar E2E localmente use o Next no host ou reconstrua o container antes.
 
+### Follow-up 2026-12-03 - mural de perdidos e preparação de deploy
+
+- Decisão do produto: ocultar **somente o local** (`lost_location`) dos alertas de perda para usuários não relacionados; `description` permanece visível a autenticados.
+- `LostReportSerializer` zera `lost_location` para quem não é dono/operador/admin. `LostReportSearchFilter` foi reintroduzido com escopo por dono: a busca pública ignora o local; o dono ainda pesquisa o local dos próprios alertas; operador/admin buscam tudo.
+- Frontend: fallback "Local exato visível apenas para o dono" (achados mantêm "Local reservado para verificação").
+- E2E novo `frontend/e2e/lost-location.spec.ts` cobre não relacionado, dono e operador.
+- Validação: `pytest` 306 passed; `node --test` 71 passed; Playwright 7/7 contra `localhost:3001`.
+- Deploy preparado sem subir: `backend/scripts/check_prod_env.py` + alvos `make check-prod-env`/`prod-config`, guia `docs/deploy-producao.md`, `frontend/.env.example`, `.env.production.example` com Gmail, `localhost` no `DJANGO_ALLOWED_HOSTS`, `BFF_TRUSTED_PROXIES` documentado e `HTTP_BIND_ADDRESS=127.0.0.1`.
+- Validador: reprova o exemplo (placeholders) e aprova um env sintético com `docker compose config`; nenhum deploy real foi feito.
+- Fecha a pendência de produto do mural de perdidos. Permanece pendente o smoke real, que exige `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
 
 <!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->

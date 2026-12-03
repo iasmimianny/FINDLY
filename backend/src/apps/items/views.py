@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
@@ -66,6 +67,45 @@ class FoundItemSearchFilter(SearchFilter):
         ):
             return view.search_fields
         return list(self.public_search_fields)
+
+
+class LostReportSearchFilter(SearchFilter):
+    """Evita inferência do local exato de alertas de terceiros pela busca.
+
+    O local só é pesquisável nos próprios alertas do usuário; operadores e
+    administradores mantêm a busca completa.
+    """
+
+    public_search_fields = ("title", "description", "public_code")
+
+    def _privileged(self, request) -> bool:
+        user = getattr(request, "user", None)
+        return bool(
+            user and user.is_authenticated and (user.is_admin or user.is_operator)
+        )
+
+    def get_search_fields(self, view, request):
+        if self._privileged(request):
+            return view.search_fields
+        return list(self.public_search_fields)
+
+    def filter_queryset(self, request, queryset, view):
+        term = request.query_params.get(self.search_param, "").strip()
+        if not term or self._privileged(request):
+            return super().filter_queryset(request, queryset, view)
+
+        user = getattr(request, "user", None)
+        public_q = Q()
+        for field in self.public_search_fields:
+            public_q |= Q(**{f"{field}__icontains": term})
+
+        if user and user.is_authenticated:
+            # O dono ainda pode localizar os próprios alertas pelo local.
+            return queryset.filter(
+                public_q | Q(owner=user, lost_location__icontains=term)
+            )
+
+        return queryset.filter(public_q)
 
 
 @extend_schema_view(
@@ -338,7 +378,7 @@ class LostReportViewSet(
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
-    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, LostReportSearchFilter, OrderingFilter]
     filterset_class = LostReportFilter
     search_fields = ["title", "description", "lost_location", "public_code"]
     ordering_fields = ["created_at", "lost_at", "title", "status"]

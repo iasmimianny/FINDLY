@@ -125,6 +125,7 @@ Cada aplicação possui sua própria documentação técnica:
 
 - [📘 Documentação do Frontend](./frontend/README.md)
 - [📗 Documentação do Backend](./backend/README.md)
+- [🚀 Guia de deploy de produção](./docs/deploy-producao.md)
 
 ## 🔐 Segurança
 

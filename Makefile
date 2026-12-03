@@ -14,6 +14,9 @@
 COMPOSE       ?= docker compose
 COMPOSE_FILE  ?= docker-compose.yml
 DC            := $(COMPOSE) -f $(COMPOSE_FILE)
+PROD_COMPOSE_FILE ?= backend/docker-compose.prod.yml
+PROD_ENV_FILE     ?= backend/.env.production
+PYTHON        ?= python
 
 BACKEND_DIR   := backend
 FRONTEND_DIR  := frontend
@@ -89,6 +92,8 @@ Findly - atalhos disponiveis:
 
   Utilitarios
     gen-secret              Gera DJANGO_SECRET_KEY e DJANGO_ADMIN_URL
+    check-prod-env          Valida backend/.env.production (nao sobe nada)
+    prod-config             Renderiza o compose de producao
     clean                   Remove caches Python/pytest/ruff
     reset                   ATENCAO: remove containers E volumes (apaga banco)
 endef
@@ -280,6 +285,14 @@ lint-front: ## Lint do frontend
 .PHONY: gen-secret
 gen-secret: ## Gera DJANGO_SECRET_KEY e DJANGO_ADMIN_URL
 	$(BACKEND_RUN) ../$(VENV_PY) -c "import secrets; print('DJANGO_SECRET_KEY=' + secrets.token_urlsafe(50)); print('DJANGO_ADMIN_URL=' + secrets.token_urlsafe(18).replace('_','').replace('-','') + '/')"
+
+.PHONY: check-prod-env
+check-prod-env: ## Valida backend/.env.production antes do deploy
+	$(PYTHON) backend/scripts/check_prod_env.py $(PROD_ENV_FILE)
+
+.PHONY: prod-config
+prod-config: ## Renderiza o compose de producao (sem subir)
+	$(COMPOSE) --env-file $(PROD_ENV_FILE) -f $(PROD_COMPOSE_FILE) config --quiet
 
 .PHONY: reset
 reset: ## ATENCAO: remove containers E volumes (apaga o banco)

@@ -168,7 +168,12 @@ class FoundItemStatusSerializer(serializers.Serializer):
 
 
 class LostReportSerializer(serializers.ModelSerializer):
-    """Representação completa de um alerta de perda."""
+    """Representação de um alerta de perda.
+
+    Para usuários não relacionados, omite o local exato da perda (dado sensível
+    usado na validação de propriedade). A descrição permanece visível a
+    usuários autenticados.
+    """
 
     owner = ReporterSerializer(read_only=True)
     category_display = serializers.CharField(
@@ -195,6 +200,19 @@ class LostReportSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        privileged = bool(
+            user
+            and user.is_authenticated
+            and (user.is_admin or user.is_operator or instance.owner_id == user.pk)
+        )
+        if not privileged:
+            data["lost_location"] = ""
+        return data
 
 
 class LostReportWriteSerializer(serializers.ModelSerializer):

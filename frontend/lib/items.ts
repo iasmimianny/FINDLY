@@ -242,7 +242,11 @@ export function itemDate(value?: string) {
 export function itemLocationLabel(item: Item, kind: ItemKind, own = false) {
   const raw = (kind === "found" ? item.found_location : item.lost_location)?.trim();
   if (raw) return raw;
-  if (kind === "found" && !own) return "Local reservado para verificação";
+  if (!own) {
+    return kind === "found"
+      ? "Local reservado para verificação"
+      : "Local exato visível apenas para o dono";
+  }
   return "Local não informado";
 }
 

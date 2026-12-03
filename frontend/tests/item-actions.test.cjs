@@ -78,7 +78,7 @@ test("public account proxy accepts only supported operations from the same origi
   }
 });
 
-test("found item fallbacks hide empty antifraud fields without hiding authorized data", () => {
+test("location fallbacks hide empty antifraud fields without hiding authorized data", () => {
   const { itemLocationLabel, itemDescriptionLabel } = load("lib/items.ts");
   const redactedFound = {
     id: 1,
@@ -107,4 +107,11 @@ test("found item fallbacks hide empty antifraud fields without hiding authorized
   };
   assert.equal(itemLocationLabel(authorizedFound, "found", false), "Bloco B");
   assert.equal(itemDescriptionLabel(authorizedFound, "found", false), "Couro marrom com zíper.");
+
+  const redactedLost = { ...redactedFound, found_location: undefined, lost_location: "" };
+  assert.equal(itemLocationLabel(redactedLost, "lost", false), "Local exato visível apenas para o dono");
+  assert.equal(itemLocationLabel(redactedLost, "lost", true), "Local não informado");
+
+  const authorizedLost = { ...redactedLost, lost_location: "Praça de alimentação" };
+  assert.equal(itemLocationLabel(authorizedLost, "lost", false), "Praça de alimentação");
 });
