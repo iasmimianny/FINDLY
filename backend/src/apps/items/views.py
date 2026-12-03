@@ -53,20 +53,19 @@ from .services import InvalidStatusTransition, transition_found_item
 class FoundItemSearchFilter(SearchFilter):
     """Evita inferência por busca em campos omitidos no mural público."""
 
+    public_search_fields = ("title", "public_code")
+
     def get_search_fields(self, view, request):
         user = getattr(request, "user", None)
-        mine = str(request.query_params.get("mine", "")).lower() in {
-            "1",
-            "true",
-            "yes",
-        }
+        # Alinhado ao BooleanWidget do django-filter: não aceitar "yes".
+        mine = str(request.query_params.get("mine", "")).lower() in {"1", "true"}
         if (
             user
             and user.is_authenticated
             and (user.is_admin or user.is_operator or mine)
         ):
-            return ["title", "description", "found_location", "public_code"]
-        return ["title", "public_code"]
+            return view.search_fields
+        return list(self.public_search_fields)
 
 
 @extend_schema_view(
@@ -294,21 +293,6 @@ class FoundItemViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class LostReportSearchFilter(SearchFilter):
-    """Evita inferência por busca em campos sensíveis no mural público."""
-
-    def get_search_fields(self, view, request):
-        user = getattr(request, "user", None)
-        mine = str(request.query_params.get("mine", "")).lower() in {"1", "true", "yes"}
-        if (
-            user
-            and user.is_authenticated
-            and (user.is_admin or user.is_operator or mine)
-        ):
-            return ["title", "description", "lost_location", "public_code"]
-        return ["title", "public_code"]
-
-
 @extend_schema_view(
     list=extend_schema(
         tags=["items"],
@@ -354,7 +338,7 @@ class LostReportViewSet(
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
-    filter_backends = [DjangoFilterBackend, LostReportSearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_class = LostReportFilter
     search_fields = ["title", "description", "lost_location", "public_code"]
     ordering_fields = ["created_at", "lost_at", "title", "status"]

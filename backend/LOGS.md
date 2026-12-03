@@ -1292,6 +1292,15 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - Validação completa backend em execução; smoke Docker dev/prod com env real ainda pendente.
 - Confirmar impacto UX do contrato antifraude no mural público.
 
+### Follow-up 2026-12-03 - revisão do filtro de busca
+
+- Revisão do OPUS via `agy` apontou que `mine=yes` liberava `description/found_location` na busca sem limitar aos próprios registros, pois o `BooleanWidget` do django-filter só aceita `1/true`.
+- `FoundItemSearchFilter` agora aceita apenas `1/true`, usa `view.search_fields` quando autorizado e `public_search_fields` no mural público.
+- `LostReportSearchFilter` removido: `LostReportSerializer` já expõe `description/lost_location` a autenticados e o queryset não é limitado; restringir a busca não protegia nada e piorava a busca pública. `LostReportViewSet` usa `SearchFilter` padrão.
+- Teste novo garante que `mine=yes` + busca por local oculto não retorna registros de terceiros.
+- Validação: `pytest test_found_items_api.py test_lost_reports_api.py -q` (30 passed); black/ruff OK.
+- Pendência de produto: decidir se o mural de LostReport deve ocultar `description/lost_location` também no serializer (hoje expõe a autenticados).
+
 
 <!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->

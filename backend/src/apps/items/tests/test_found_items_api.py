@@ -228,6 +228,13 @@ def test_antifraud_omits_sensitive_fields_and_search_for_unrelated_user(
     )
     assert unrelated_search.json()["count"] == 0
 
+    # "yes" não é aceito pelo BooleanWidget; não deve liberar campos sensíveis.
+    unrelated_mine_yes = other_client.get(
+        reverse("items:found-item-list"),
+        {"mine": "yes", "search": "Sala secreta 404"},
+    )
+    assert unrelated_mine_yes.json()["count"] == 0
+
     owner_detail = auth_client.get(detail_url(found_item)).json()
     assert owner_detail["description"] == "Detalhe secreto exclusivo"
     assert owner_detail["found_location"] == "Sala secreta 404"
