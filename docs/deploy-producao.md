@@ -255,3 +255,64 @@ Se a URL não aparecer em 60 s, rode
   inclua o hostname dele em `DJANGO_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS`.
 - Para um link estável de longo prazo, o caminho é Cloudflare Tunnel nomeado com
   um domínio próprio ou um domínio gratuito (DuckDNS/sslip.io) com Caddy.
+
+## 10. Oracle Cloud (VM Always Free)
+
+### 10.1 Criar a VM
+
+- **Shape recomendado:** `VM.Standard.A1.Flex` (ARM Ampere), 2 OCPU / 12 GB, se
+  houver capacidade na região. As imagens do projeto são multi-arch.
+- **Alternativa:** `VM.Standard.E2.1.Micro` (1 GB). O script cria swap de 2 GB,
+  mas o build do Next.js pode ficar lento ou estourar memória; nesse caso,
+  construa as imagens em outra máquina e publique em um registry.
+- **Imagem:** Ubuntu 22.04 ou 24.04.
+- **Security List/NSG:** libere apenas **SSH (22)**. Não abra 80/443: no modo
+  Quick Tunnel o acesso é uma conexão de **saída** para a Cloudflare.
+- Reserve o IP público (usado pelo SSH; o túnel não depende dele).
+
+### 10.2 Preparar a VM
+
+```bash
+git clone -b audit/remediacao-relatorio-findly https://github.com/iasmimianny/FINDLY.git
+cd FINDLY
+bash backend/scripts/oracle_bootstrap.sh
+# saia e entre de novo (ou `newgrp docker`) para usar docker sem sudo
+```
+
+Copie o env do seu PC (o arquivo é gitignored):
+
+```bash
+scp backend/.env.production ubuntu@IP_DA_VM:~/FINDLY/backend/.env.production
+```
+
+Antes de copiar, no PC: preencha a App Password do Gmail e rode
+`make check-prod-env`. No modo Quick Tunnel, os avisos de `FRONTEND_URL`/CORS/
+CSRF são esperados (o `make tunnel-url` preenche depois).
+
+### 10.3 Subir e publicar
+
+```bash
+cd ~/FINDLY
+make prod-up
+make tunnel-url
+```
+
+O `make tunnel-url` imprime a URL `https://....trycloudflare.com`. Abra no
+navegador e faça login. Para acompanhar:
+
+```bash
+docker compose --env-file backend/.env.production -f backend/docker-compose.prod.yml ps
+docker compose --env-file backend/.env.production -f backend/docker-compose.prod.yml logs --tail=100 web worker beat cloudflared
+```
+
+### 10.4 Operação
+
+- **Reboot da VM:** os containers voltam sozinhos (`restart: unless-stopped`),
+  mas o Quick Tunnel gera outra URL. Rode `make tunnel-url` de novo.
+- **Backup:** `pg_dump` do banco + volumes `media_volume` e `logs_volume`.
+- **Disco:** o build ocupa alguns GB; o Always Free inclui 200 GB de block
+  storage, suficiente para a demo.
+- **Admin:** não publicado. Se precisar, suba um segundo túnel para
+  `http://nginx:80` e acrescente o hostname em `DJANGO_ALLOWED_HOSTS` e
+  `CSRF_TRUSTED_ORIGINS` (o `make tunnel-url` sobrescreve CORS/CSRF com a URL do
+  frontend; ajuste manualmente depois).

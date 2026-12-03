@@ -16,7 +16,6 @@ COMPOSE_FILE  ?= docker-compose.yml
 DC            := $(COMPOSE) -f $(COMPOSE_FILE)
 PROD_COMPOSE_FILE ?= backend/docker-compose.prod.yml
 PROD_ENV_FILE     ?= backend/.env.production
-PYTHON        ?= python
 
 BACKEND_DIR   := backend
 FRONTEND_DIR  := frontend
@@ -29,12 +28,14 @@ ifeq ($(OS),Windows_NT)
     BACKEND_RUN  := cd $(BACKEND_DIR) &&
     FRONTEND_RUN := cd $(FRONTEND_DIR) &&
     NOOP         := @rem
+    PYTHON       ?= python
 else
     VENV_PY      := $(VENV)/bin/python
     VENV_PIP     := $(VENV)/bin/python -m pip
     BACKEND_RUN  := cd $(BACKEND_DIR) &&
     FRONTEND_RUN := cd $(FRONTEND_DIR) &&
     NOOP         := @:
+    PYTHON       ?= python3
 endif
 
 MANAGE := ../$(VENV_PY) manage.py

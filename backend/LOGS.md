@@ -1357,7 +1357,14 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
   `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e
   `BFF_SHARED_SECRET`. Push desligado (`NOTIFICATIONS_PUSH_ENABLED=False`)
   porque o frontend não implementa subscription de Web Push; sino/e-mail seguem.
-- `Makefile`: alvos `prod-up` e `tunnel-url`; cabeçalho do compose atualizado.
+- `Makefile`: alvos `prod-up` e `tunnel-url`; `PYTHON` cai para `python3` em
+  Linux (a VM Ubuntu não tem `python`); cabeçalho do compose atualizado.
+- `backend/scripts/oracle_bootstrap.sh`: instala Docker/Compose oficial, `make`,
+  cria swap de 2 GB em VM com menos de 4 GB e adiciona o usuário ao grupo
+  `docker`. Nenhuma porta de entrada é aberta (Quick Tunnel é saída).
+- `docs/deploy-producao.md` §10: runbook Oracle (shape A1.Flex recomendado,
+  E2.1.Micro com swap, Security List só com 22, clone, env por `scp`,
+  `prod-up`/`tunnel-url`, reboot/backup).
 - Validação: `py_compile` OK, `docker compose ... config --quiet` OK e validador
   com **1 erro** restante (`EMAIL_HOST_PASSWORD`, App Password do Gmail, que só
   o dono da conta pode gerar). Nenhum deploy executado.
