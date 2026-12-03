@@ -56,9 +56,11 @@ def find_url_in_logs(env_path: Path, compose_path: Path, wait_seconds: int) -> s
             errors="replace",
             check=False,
         )
-        match = TUNNEL_URL_RE.search(result.stdout or "")
-        if match:
-            return match.group(0)
+        # `docker compose logs` devolve o histórico; após reiniciar `cloudflared`
+        # há URLs antigas no output. Usa o **último** match (túnel mais recente).
+        matches = TUNNEL_URL_RE.findall(result.stdout or "")
+        if matches:
+            return matches[-1]
         if time.monotonic() >= deadline:
             raise SystemExit(
                 "URL do túnel não encontrada nos logs do cloudflared. "
