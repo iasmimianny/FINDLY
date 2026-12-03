@@ -7,9 +7,9 @@
 
 ## Status geral
 
-- **Fase atual**: validação inicial concluída; remediação em andamento.
-- **Branch**: `main` (`origin/main`).
-- **Working tree inicial desta etapa**: mudanças pré-existentes de orquestração + este documento/artefatos de auditoria.
+- **Fase atual**: remediação concluída; PR [#7](https://github.com/iasmimianny/FINDLY/pull/7) aberto com CI verde. Pendentes: smoke prod real e revisão visual da UX.
+- **Branch**: `audit/remediacao-relatorio-findly` (não alterar `main`).
+- **Política de retenção de resultados Celery**: `CELERY_RESULT_EXPIRES=604800` (7 dias) por default. Com backend Redis, a expiração é o TTL das chaves; `celery.backend_cleanup` roda diariamente às 04:30 e cobre backends de banco. Ajustar via env se a operação exigir retenção maior.
 
 ## Validação do relatório (resumo)
 
@@ -105,4 +105,6 @@ Para cada correção, adicionar:
 
 | 2026-12-03 | Codex | Antifraude UX/backend: FoundItemSearchFilter restringe busca pública a title/public_code; teste API cobrindo omissão de campos sensíveis e busca por localização oculta. Frontend: fallbacks seguros em ItemCard/StaffInventory/StaffItemDetail/ClaimModal/dashboard-proxy/ItemList; testes item-actions atualizados. | `backend/src/apps/items/views.py`, `backend/src/apps/items/tests/test_found_items_api.py`, `frontend/lib/items.ts`, `frontend/components/items/ItemCard.tsx`, `frontend/components/items/ClaimModal.tsx`, `frontend/components/ItemList.tsx`, `frontend/components/funcionario/StaffInventory.tsx`, `frontend/components/funcionario/StaffItemDetail.tsx`, `frontend/lib/dashboard-proxy.ts`, `frontend/app/dashboard/page.tsx`, `frontend/tests/item-actions.test.cjs` | pytest found-items/photos 31 passed; eslint OK | Parcial; revisar UX manual em telas públicas |
 | 2026-12-03 | Codex | Prod hardening/ops: CELERY_RESULT_EXPIRES default 7d; BFF_SHARED_SECRET/BFF_TRUSTED_PROXIES/DRF_NUM_PROXIES/API_DOCS_ENABLED expostos em backend/docker-compose.prod.yml e env examples. | `backend/src/config/settings.py`, `backend/docker-compose.prod.yml`, `backend/.env.production.example`, `backend/.env.example` | pytest alvo 31 passed; lint OK | Pendente smoke prod real com .env.production/segredos corretos e confirmação; definir BFF_TRUSTED_PROXIES para IP/rede do proxy/nginx em prod |
+| 2026-12-03 | Codex | Higiene do repo: `.gitignore` raiz criado (env, venv, caches, mídia, logs, node/next) e `package-lock.json` fantasma da raiz removido (sem `package.json` raiz). | `.gitignore`, `package-lock.json` | `git status` limpo; CI verde | Concluído |
+| 2026-12-03 | Codex | Smoke antifraude via API no stack dev: dono vê `description/found_location`, usuário não relacionado recebe vazio, operador/admin veem completo; `mine=yes` não libera busca sensível. Fallbacks exatos cobertos por `node --test`. | API `/api/items/found/{code}/`, `frontend/tests/item-actions.test.cjs` | 4 perfis testados; `node --test` 8 passed | Concluído via API; revisão visual no navegador ainda recomendada |
 | 2026-12-03 | Codex + OPUS (agy) | Revisão do fix `1a566b2`: `mine=yes` liberava busca em `description/found_location` sem limitar aos próprios registros (BooleanWidget só aceita `1/true`). Filtro agora aceita apenas `1/true`, usa `view.search_fields` no caso autorizado e `public_search_fields` no público. `LostReportSearchFilter` removido: `LostReportSerializer` já expõe `description/lost_location` a autenticados, então restringir a busca não protegia nada; `LostReportViewSet` volta ao `SearchFilter` padrão. Teste adicionado para `mine=yes` não vazar localização. | `backend/src/apps/items/views.py`, `backend/src/apps/items/tests/test_found_items_api.py` | `pytest test_found_items_api.py test_lost_reports_api.py -q` (30 passed); black/ruff OK | Concluído; decidir se o mural de LostReport deve ocultar campos sensíveis (hoje expõe a autenticados) |

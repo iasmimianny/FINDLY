@@ -1298,8 +1298,12 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - `FoundItemSearchFilter` agora aceita apenas `1/true`, usa `view.search_fields` quando autorizado e `public_search_fields` no mural público.
 - `LostReportSearchFilter` removido: `LostReportSerializer` já expõe `description/lost_location` a autenticados e o queryset não é limitado; restringir a busca não protegia nada e piorava a busca pública. `LostReportViewSet` usa `SearchFilter` padrão.
 - Teste novo garante que `mine=yes` + busca por local oculto não retorna registros de terceiros.
-- Validação: `pytest test_found_items_api.py test_lost_reports_api.py -q` (30 passed); black/ruff OK.
+- Validação: `pytest test_found_items_api.py test_lost_reports_api.py -q` (30 passed); suíte completa `305 passed`; black/ruff OK; CI do PR #7 verde.
+- Smoke antifraude no stack dev via API: dono vê os campos, usuário não relacionado recebe vazio, operador/admin veem completo; `mine=yes` não libera busca sensível. Fallbacks do front cobertos por `node --test` (8 passed).
+- Higiene: `.gitignore` raiz criado e `package-lock.json` fantasma removido.
+- Retenção: `CELERY_RESULT_EXPIRES=604800` (7 dias) + `celery.backend_cleanup` diário às 04:30.
 - Pendência de produto: decidir se o mural de LostReport deve ocultar `description/lost_location` também no serializer (hoje expõe a autenticados).
+- Pendência operacional: smoke prod real depende de `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
 
 
 <!-- ===================================================================== -->
