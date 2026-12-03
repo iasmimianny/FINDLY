@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isSameOrigin } from "../../../../lib/same-origin";
+
 const backend = (process.env.DJANGO_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 const allowed = new Set(["register", "resend-verification", "password-reset", "password-reset/confirm"]);
 const headers = { "Cache-Control": "no-store" };
@@ -10,7 +12,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   if (!allowed.has(operation) || !segments.every((segment) => /^[a-z-]+$/.test(segment))) {
     return NextResponse.json({ detail: "Rota não encontrada." }, { status: 404, headers });
   }
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!isSameOrigin(request)) {
     return NextResponse.json({ detail: "Origem inválida." }, { status: 403, headers });
   }
 

@@ -1,4 +1,5 @@
 import { refreshSession } from "./session-refresh";
+import { isSameOrigin } from "./same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import type { Profile } from "./profile";
 
@@ -25,7 +26,7 @@ export async function profileResponse(request: NextRequest) {
   if (!["GET", "PATCH"].includes(request.method)) {
     return NextResponse.json({ detail: "Operação não permitida." }, { status: 405, headers });
   }
-  if (request.method === "PATCH" && request.headers.get("origin") !== request.nextUrl.origin) {
+  if (request.method === "PATCH" && !isSameOrigin(request)) {
     return NextResponse.json({ detail: "Origem da solicitação inválida." }, { status: 403, headers });
   }
   let tokens: { access: string; refresh: string } | undefined;

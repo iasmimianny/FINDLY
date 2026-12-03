@@ -1312,6 +1312,7 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - Workflow `.github/workflows/e2e.yml` sobe a stack via Docker Compose, roda `seed_demo`, instala Chromium e executa os testes; publica relatório em caso de falha.
 - `backend/.env.example` passou a incluir `web` em `DJANGO_ALLOWED_HOSTS` para o BFF alcançar `http://web:8000` no Docker dev.
 - Validação local: `npx playwright test` com `E2E_BASE_URL=http://localhost:3001` = 4 passed; `npm run lint` e `tsc --noEmit` OK.
+- O CI revelou um bug real no Docker: `request.nextUrl.origin` refletia `http://0.0.0.0:3000` e a checagem de origem devolvia 403 no login. Corrigido com `lib/same-origin.ts` (Host/X-Forwarded-*) em todas as rotas/proxies de escrita.
 - Observação: no host Windows/OneDrive o `next dev` dentro do container sofre `Watchpack EIO` no bind mount; para rodar E2E localmente use o Next no host ou reconstrua o container antes.
 
 

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { isSameOrigin } from "../../../../lib/same-origin";
+
 const API_URL = (
   process.env.DJANGO_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
@@ -42,7 +44,7 @@ async function revoke(refresh: string, access?: string) {
 }
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!isSameOrigin(request)) {
     return new NextResponse("Origem da solicitação inválida.", { status: 403, headers });
   }
 

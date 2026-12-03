@@ -1,6 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
+import { isSameOrigin } from "../../../../lib/same-origin";
+
 const API_URL = (
   process.env.DJANGO_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
@@ -20,7 +22,7 @@ function bffHeaders(request: Request): HeadersInit {
 
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  if (!isSameOrigin(request)) {
     return NextResponse.json(
       { detail: "Origem da solicitação inválida." },
       { status: 403, headers }

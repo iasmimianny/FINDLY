@@ -9,7 +9,7 @@ const {NextRequest} = req("next/server");
 process.env.DJANGO_API_URL = "http://127.0.0.1:8001";
 function load(file) {
   const mod = {exports:{}};
-  new Function("require", "module", "exports", ts.transpileModule(fs.readFileSync(path.resolve(__dirname,"..",file),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(name => name === "./session-refresh" ? req("./lib/session-refresh.ts") : req(name),mod,mod.exports);
+  new Function("require", "module", "exports", ts.transpileModule(fs.readFileSync(path.resolve(__dirname,"..",file),"utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(name => name === "../../../../lib/same-origin" ? req("./lib/same-origin.ts") : name.startsWith("./") ? req(`./lib/${name.slice(2)}.ts`) : req(name),mod,mod.exports);
   return mod.exports;
 }
 const {proxyItems,validItemPath} = load("lib/items-proxy.ts");
