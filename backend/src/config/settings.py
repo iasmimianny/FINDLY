@@ -114,6 +114,10 @@ if DEBUG:
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Restaura o IP real do cliente quando a chamada vem do BFF com o segredo
+    # compartilhado. Precisa rodar antes do honeypot/throttling para que ambos
+    # enxerguem o cliente e não o IP do container do frontend.
+    "security.bff_client_ip.BffClientIpMiddleware",
     # Barra cedo requisições de IPs sinalizados pelo honeypot.
     "security.middleware.HoneypotBlockMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

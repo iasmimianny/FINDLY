@@ -39,6 +39,11 @@ COPY . .
 # proxy do Next no container; DJANGO_API_URL é runtime no standalone.
 ARG NEXT_PUBLIC_API_URL=
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# O rewrite de /media (next.config.mjs) e o manifest de rotas são resolvidos em
+# tempo de build. A URL interna do Django precisa existir aqui, não só no
+# runtime do container.
+ARG DJANGO_API_URL=http://web:8000
+ENV DJANGO_API_URL=$DJANGO_API_URL
 RUN npm run build
 
 # ---------------------------------------------------------------------------

@@ -1,9 +1,10 @@
 # Deploy de produção — Findly
 
 Este documento prepara o deploy **sem subir nada** e sem exigir segredos reais no
-repositório. O backend roda como stack Docker (`backend/docker-compose.prod.yml`);
-o frontend Next.js/BFF é publicado separadamente (Vercel, VM ou container) e
-conversa com o Django por HTTPS.
+repositório. O backend e o frontend Next.js/BFF podem rodar na mesma stack Docker
+(`backend/docker-compose.prod.yml`) ou o frontend pode ser publicado
+separadamente (Vercel, VM ou container). Para um projeto acadêmico, a **seção 9**
+mostra o modo sem domínio com Cloudflare Quick Tunnel.
 
 > Nunca versione `backend/.env.production`, `frontend/.env.production` ou
 > arquivos `.env.local` com segredos. Use o `.gitignore` do repositório.
@@ -18,6 +19,9 @@ conversa com o Django por HTTPS.
 - Conta Gmail `findly.unifip@gmail.com` com **App Password** de 16 caracteres
   (não use a senha normal da conta).
 - Par de chaves VAPID se as notificações push estiverem habilitadas.
+
+> No modo acadêmico da seção 9 (Cloudflare Quick Tunnel), **não** são necessários
+> domínio, proxy TLS nem abrir portas 80/443 na Oracle.
 
 ## 2. Configurar o backend
 
@@ -91,7 +95,10 @@ Ordem executada pelo Compose:
 3. `web` (gunicorn) só sobe depois do `migrate` concluir; healthcheck em
    `http://localhost:8000/health/`.
 4. `worker` e `beat` sobem após o `migrate`.
-5. `nginx` só sobe com `web` healthy.
+5. `frontend` (Next.js/BFF) sobe com `web` healthy e fala com a API em
+   `http://web:8000`.
+6. `cloudflared` publica o frontend em uma URL `https://...trycloudflare.com`.
+7. `nginx` só sobe com `web` healthy (fica em `127.0.0.1`, para uso local).
 
 Crie o superusuário administrativo:
 
@@ -101,11 +108,16 @@ docker compose --env-file .env.production -f docker-compose.prod.yml \
 ```
 
 O acesso ao Django admin fica em `https://api.findly.example/<DJANGO_ADMIN_URL>/`,
-nunca em `/admin/` (honeypot).
+nunca em `/admin/` (honeypot). No modo da seção 9, a API não é publicada; o admin
+não fica acessível pela internet.
 
 ## 5. Configurar o frontend
 
-No provedor do frontend (ou em `frontend/.env.production`):
+**Nesta entrega (mesma VM/Oracle):** o serviço `frontend` do Compose já recebe
+`DJANGO_API_URL=http://web:8000` e `BFF_SHARED_SECRET` do
+`backend/.env.production`. Não é preciso criar `frontend/.env.production`.
+
+Se o frontend rodar em um provedor separado (Vercel, outra VM), configure:
 
 ```dotenv
 DJANGO_API_URL=https://api.findly.example
@@ -113,7 +125,9 @@ BFF_SHARED_SECRET=mesmo-valor-de-backend/.env.production
 NODE_ENV=production
 ```
 
-- `DJANGO_API_URL` é usado no servidor (BFF) e nos rewrites de `/media`.
+- `DJANGO_API_URL` é usado no servidor (BFF) e nos rewrites de `/media`. O
+  rewrite do `next.config.mjs` é resolvido no **build**; por isso o
+  `docker-compose.prod.yml` passa a URL também como build arg.
 - `BFF_SHARED_SECRET` precisa ser idêntico ao do backend; sem ele o login falha.
 - Em produção o cookie `findly_access`/`findly_refresh` é `Secure`; portanto o
   frontend precisa ser servido por HTTPS.
@@ -137,7 +151,8 @@ Checklist funcional:
 - [ ] Notificação push (se habilitada) chega ao navegador.
 - [ ] `/admin/` continua honeypot; o admin real está em `/<DJANGO_ADMIN_URL>/`.
 - [ ] `API_DOCS_ENABLED=False` e `/api/schema/` não expõe o schema.
-- [ ] `SECURE_SSL_REDIRECT` redireciona HTTP para HTTPS.
+- [ ] `SECURE_SSL_REDIRECT` redireciona HTTP para HTTPS (modo com proxy TLS;
+      no Quick Tunnel ele fica `False` de propósito).
 - [ ] Worker e beat processam tarefas (logs sem loop de erro).
 
 ## 7. Backup e rollback
@@ -170,3 +185,73 @@ Não rode `down -v` em produção: isso apaga banco, mídia e logs.
 - Não use `DEBUG=True`, `DJANGO_ALLOWED_HOSTS=*` ou `BFF_TRUSTED_PROXIES=0.0.0.0/0`.
 - Não reutilize a App Password do Gmail em outros serviços.
 - Não faça merge de `.env.production` nem de `frontend/.env.local`.
+
+## 9. Modo acadêmico: Cloudflare Quick Tunnel (sem domínio)
+
+Para um projeto de faculdade não é preciso comprar domínio nem abrir portas na
+Oracle. O Compose já inclui o serviço `cloudflared`, que publica **apenas o
+frontend** em uma URL `https://<aleatorio>.trycloudflare.com`. A API Django
+continua privada.
+
+### 9.1 Ajustes de ambiente
+
+No `backend/.env.production`:
+
+```dotenv
+DEPLOY_MODE=cloudflare_quick_tunnel
+DJANGO_ALLOWED_HOSTS=localhost,web,127.0.0.1
+BFF_TRUSTED_PROXIES=172.28.0.0/24
+HONEYPOT_TRUSTED_IPS=172.28.0.0/24
+SECURE_SSL_REDIRECT=False
+NOTIFICATIONS_PUSH_ENABLED=False
+```
+
+`SECURE_SSL_REDIRECT=False` é intencional: o TLS termina no túnel e o BFF chama
+o Django por `http://web:8000`. Como a API não é publicada, não há HTTP exposto
+na internet. O validador trata isso como **aviso**, não erro.
+
+`NOTIFICATIONS_PUSH_ENABLED=False`: o frontend não tem subscription de Web Push
+(service worker); as notificações continuam no sino via polling e por e-mail.
+Para reativar push no futuro, é preciso implementar a subscription no frontend e
+gerar um par VAPID.
+
+`DEPLOY_MODE=cloudflare_quick_tunnel` faz o validador aceitar (com aviso) a URL
+efêmera do túnel ainda não preenchida em `FRONTEND_URL`/CORS/CSRF. Nos demais
+modos, esses placeholders continuam sendo erro.
+
+### 9.2 Subir e gravar a URL do túnel
+
+```bash
+make prod-up          # ou: docker compose ... up -d --build
+make tunnel-url       # lê a URL dos logs e atualiza o .env.production
+```
+
+O `make tunnel-url` (`backend/scripts/set_tunnel_url.py`) faz o que antes era
+manual:
+
+1. lê `https://<aleatorio>.trycloudflare.com` dos logs do `cloudflared`;
+2. grava o valor em `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` e
+   `CSRF_TRUSTED_ORIGINS`;
+3. recria `web`, `worker` e `beat` para aplicar.
+
+Ao final ele imprime a URL. Abra no navegador e faça login. Os cookies `Secure`
+funcionam porque o Cloudflare entrega HTTPS.
+
+Se a URL não aparecer em 60 s, rode
+`docker compose ... logs cloudflared` e passe o valor:
+`python backend/scripts/set_tunnel_url.py --url https://...trycloudflare.com`.
+
+### 9.4 Limitações e cuidados
+
+- A URL do Quick Tunnel **muda** quando o container é reiniciado. Para a
+  apresentação, deixe o `cloudflared` rodando; se ele recriar, rode
+  `make tunnel-url` de novo.
+- Quick Tunnels são para teste/desenvolvimento: sem garantia de uptime e com
+  limite de 200 requisições simultâneas.
+- Nenhuma porta de entrada precisa ser aberta na Oracle: o túnel é uma conexão
+  de **saída** para a Cloudflare. Só o SSH (22) continua exposto.
+- O Django admin não é publicado. Use o painel de staff do próprio frontend; se
+  precisar do admin, suba um segundo túnel apontando para `http://nginx:80` e
+  inclua o hostname dele em `DJANGO_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS`.
+- Para um link estável de longo prazo, o caminho é Cloudflare Tunnel nomeado com
+  um domínio próprio ou um domínio gratuito (DuckDNS/sslip.io) com Caddy.

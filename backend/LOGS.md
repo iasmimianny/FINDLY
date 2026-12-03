@@ -1327,6 +1327,43 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - Validador: reprova o exemplo (placeholders) e aprova um env sintético com `docker compose config`; nenhum deploy real foi feito.
 - Fecha a pendência de produto do mural de perdidos. Permanece pendente o smoke real, que exige `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
 
+### Follow-up 2026-12-03 - deploy acadêmico via Cloudflare Quick Tunnel
+
+- Topologia escolhida para a faculdade: frontend Next.js/BFF no mesmo Compose
+  (`findly-prod`), API Django privada, publicação apenas do frontend via
+  Cloudflare Quick Tunnel (`https://<aleatorio>.trycloudflare.com`). Sem domínio
+  e sem abrir 80/443 na Oracle.
+- `backend/docker-compose.prod.yml`: adicionados `frontend` (build com
+  `DJANGO_API_URL=http://web:8000` e `BFF_SHARED_SECRET`) e `cloudflared`
+  (`tunnel --no-autoupdate --url http://frontend:3000`); rede `findly_network`
+  fixada em `172.28.0.0/24`.
+- `frontend/Dockerfile`: `DJANGO_API_URL` passou a ser build arg, porque o
+  rewrite `/media` do `next.config.mjs` é resolvido no build, não no runtime.
+- `backend/.env.production` local ajustado para o modo túnel:
+  `DJANGO_ALLOWED_HOSTS=localhost,web,127.0.0.1`,
+  `BFF_TRUSTED_PROXIES`/`HONEYPOT_TRUSTED_IPS=172.28.0.0/24` e
+  `SECURE_SSL_REDIRECT=False` (TLS termina no túnel; API privada).
+- `docs/deploy-producao.md` §9: passo a passo do Quick Tunnel, atualização da
+  URL em `FRONTEND_URL`/CORS/CSRF e limitações (URL muda ao recriar o container,
+  limite de 200 requisições simultâneas, admin não publicado).
+- `backend/scripts/set_tunnel_url.py` + `make tunnel-url`: leem a URL
+  `trycloudflare.com` dos logs do `cloudflared`, gravam em
+  `FRONTEND_URL`/CORS/CSRF e recriam `web`/`worker`/`beat` (com `--url` e
+  `--no-restart` como escapes).
+- `check_prod_env.py`: `DEPLOY_MODE=cloudflare_quick_tunnel` passa a tratar a URL
+  efêmera do túnel como **aviso** (antes era erro), mantendo erro nos demais
+  modos; o `.env.production.example` documenta o modo.
+- Segredos locais gerados no `backend/.env.production` (gitignored):
+  `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e
+  `BFF_SHARED_SECRET`. Push desligado (`NOTIFICATIONS_PUSH_ENABLED=False`)
+  porque o frontend não implementa subscription de Web Push; sino/e-mail seguem.
+- `Makefile`: alvos `prod-up` e `tunnel-url`; cabeçalho do compose atualizado.
+- Validação: `py_compile` OK, `docker compose ... config --quiet` OK e validador
+  com **1 erro** restante (`EMAIL_HOST_PASSWORD`, App Password do Gmail, que só
+  o dono da conta pode gerar). Nenhum deploy executado.
+- Pendências: App Password do Gmail; criar/acessar a VM Oracle; copiar o
+  `.env.production` para a VM; `make prod-up`; `make tunnel-url`; smoke.
+
 <!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->
 <!-- ===================================================================== -->

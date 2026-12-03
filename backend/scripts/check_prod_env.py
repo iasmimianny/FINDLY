@@ -111,21 +111,51 @@ def check_secret(
         report.error(f"{key} parece fraco (poucos caracteres distintos).")
 
 
-def check_https_url(report: Report, env: dict[str, str], key: str) -> str:
-    value = require_value(report, env, key)
+# No Quick Tunnel a URL pública só existe depois do primeiro boot. Aceitar o
+# placeholder nesse modo evita bloquear o deploy antes de o `cloudflared` subir.
+PENDING_TUNNEL_URL = (
+    "ainda é o placeholder; rode `python backend/scripts/set_tunnel_url.py` "
+    "depois de subir o túnel para gravar a URL `trycloudflare.com` gerada."
+)
+
+
+def check_https_url(
+    report: Report,
+    env: dict[str, str],
+    key: str,
+    *,
+    allow_pending_url: bool = False,
+) -> str:
+    value = env.get(key, "").strip()
     if not value:
+        report.error(f"{key} ausente ou vazio.")
         return ""
     parts = urlsplit(value)
     if parts.scheme != "https" or not parts.netloc:
         report.error(f"{key} deve ser uma URL https válida (valor atual não é https).")
+        return ""
     if is_placeholder(value):
+        if allow_pending_url:
+            report.warn(f"{key} {PENDING_TUNNEL_URL}")
+        else:
+            report.error(f"{key} ainda contém um valor de exemplo/placeholder.")
         return ""
     return value
 
 
-def check_origins(report: Report, env: dict[str, str], key: str) -> set[str]:
-    raw = require_value(report, env, key)
+def check_origins(
+    report: Report,
+    env: dict[str, str],
+    key: str,
+    *,
+    allow_pending_url: bool = False,
+) -> set[str]:
+    raw = env.get(key, "").strip()
+    if not raw:
+        report.error(f"{key} ausente ou vazio.")
+        return set()
     origins: set[str] = set()
+    pending = False
     for item in (part.strip() for part in raw.split(",")):
         if not item:
             continue
@@ -134,9 +164,15 @@ def check_origins(report: Report, env: dict[str, str], key: str) -> set[str]:
             report.error(f"{key} contém origem inválida ou sem https: {item!r}.")
             continue
         if is_placeholder(item):
+            pending = True
             continue
         origins.add(f"{parts.scheme}://{parts.netloc}")
-    if raw and not origins:
+    if pending:
+        if allow_pending_url:
+            report.warn(f"{key} {PENDING_TUNNEL_URL}")
+        else:
+            report.error(f"{key} ainda contém um valor de exemplo/placeholder.")
+    if raw and not origins and not (pending and allow_pending_url):
         report.error(f"{key} não contém nenhuma origem válida.")
     return origins
 
@@ -312,6 +348,15 @@ def validate(env: dict[str, str], report: Report) -> None:
     if debug is not False:
         report.error("DJANGO_DEBUG deve ser False em produção.")
 
+    mode = env.get("DEPLOY_MODE", "").strip().lower()
+    quick_tunnel = mode in {
+        "cloudflare_quick_tunnel",
+        "cloudflare-tunnel",
+        "quick_tunnel",
+    }
+    if mode and not quick_tunnel and mode != "standard":
+        report.warn(f"DEPLOY_MODE desconhecido: {mode!r}.")
+
     check_secret(report, env, "DJANGO_SECRET_KEY", min_length=50)
     check_healthcheck_host(report, env)
     require_value(report, env, "DJANGO_ALLOWED_HOSTS")
@@ -320,9 +365,13 @@ def validate(env: dict[str, str], report: Report) -> None:
     if admin_url and admin_url.strip("/").lower() in {"admin", "administrador"}:
         report.error("DJANGO_ADMIN_URL não pode ser 'admin' (honeypot).")
 
-    check_https_url(report, env, "FRONTEND_URL")
-    cors = check_origins(report, env, "CORS_ALLOWED_ORIGINS")
-    csrf = check_origins(report, env, "CSRF_TRUSTED_ORIGINS")
+    check_https_url(report, env, "FRONTEND_URL", allow_pending_url=quick_tunnel)
+    cors = check_origins(
+        report, env, "CORS_ALLOWED_ORIGINS", allow_pending_url=quick_tunnel
+    )
+    csrf = check_origins(
+        report, env, "CSRF_TRUSTED_ORIGINS", allow_pending_url=quick_tunnel
+    )
     missing = cors - csrf
     if missing:
         report.error(

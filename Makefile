@@ -94,6 +94,8 @@ Findly - atalhos disponiveis:
     gen-secret              Gera DJANGO_SECRET_KEY e DJANGO_ADMIN_URL
     check-prod-env          Valida backend/.env.production (nao sobe nada)
     prod-config             Renderiza o compose de producao
+    prod-up                 Sobe a stack de producao (Quick Tunnel incluso)
+    tunnel-url              Grava a URL do Quick Tunnel no env e recria web/worker/beat
     clean                   Remove caches Python/pytest/ruff
     reset                   ATENCAO: remove containers E volumes (apaga banco)
 endef
@@ -293,6 +295,14 @@ check-prod-env: ## Valida backend/.env.production antes do deploy
 .PHONY: prod-config
 prod-config: ## Renderiza o compose de producao (sem subir)
 	$(COMPOSE) --env-file $(PROD_ENV_FILE) -f $(PROD_COMPOSE_FILE) config --quiet
+
+.PHONY: prod-up
+prod-up: ## Sobe a stack de producao (Quick Tunnel incluso)
+	$(COMPOSE) --env-file $(PROD_ENV_FILE) -f $(PROD_COMPOSE_FILE) up -d --build
+
+.PHONY: tunnel-url
+tunnel-url: ## Grava a URL do Quick Tunnel no env e recria web/worker/beat
+	$(PYTHON) backend/scripts/set_tunnel_url.py $(PROD_ENV_FILE)
 
 .PHONY: reset
 reset: ## ATENCAO: remove containers E volumes (apaga o banco)

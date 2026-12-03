@@ -1,7 +1,9 @@
 # =============================================================================
 # Findly Backend — Orquestração de PRODUÇÃO (Docker Compose)
 # =============================================================================
-# Serviços: nginx (entrada), web (gunicorn), worker/beat (Celery), db e redis.
+# Serviços: web (gunicorn), worker/beat (Celery), db, redis, frontend (Next/BFF)
+# e cloudflared (Quick Tunnel). O nginx também sobe, mas fica em 127.0.0.1 e só
+# é usado para o admin/estáticos.
 #
 # Uso:
 #   cp .env.production.example .env.production
@@ -195,6 +197,46 @@ services:
       - findly_network
 
   # ---------------------------------------------------------------------------
+  # Frontend Next.js/BFF. Roda na mesma rede do backend; o cloudflared publica
+  # apenas este serviço, então a API Django continua privada.
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        # O rewrite de /media do next.config.mjs é resolvido no build.
+        DJANGO_API_URL: http://web:8000
+    environment:
+      NODE_ENV: production
+      DJANGO_API_URL: http://web:8000
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?defina BFF_SHARED_SECRET em .env.production}
+    expose:
+      - "3000"
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
+  # Cloudflare Quick Tunnel: publica o frontend em
+  # https://<aleatorio>.trycloudflare.com sem domínio, conta ou portas abertas.
+  # A URL aparece em `docker compose logs cloudflared`.
+  # ---------------------------------------------------------------------------
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://frontend:3000
+    depends_on:
+      frontend:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - findly_network
+
+  # ---------------------------------------------------------------------------
   # Nginx: entrada HTTP, arquivos estáticos/mídia e proxy para o gunicorn
   # ---------------------------------------------------------------------------
   nginx:
@@ -223,3 +265,8 @@ volumes:
 networks:
   findly_network:
     driver: bridge
+    ipam:
+      config:
+        # Subnet fixa para BFF_TRUSTED_PROXIES/HONEYPOT_TRUSTED_IPS. Se o Docker
+        # reclamar de sobreposição, troque aqui e nas duas variáveis do env.
+        - subnet: 172.28.0.0/24
