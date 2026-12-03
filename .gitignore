@@ -35,6 +35,11 @@ node_modules/
 out/
 *.tsbuildinfo
 
+# --- Playwright --------------------------------------------------------------
+playwright-report/
+test-results/
+blob-report/
+
 # --- Variáveis de ambiente (NUNCA versionar) --------------------------------
 .env
 .env.*

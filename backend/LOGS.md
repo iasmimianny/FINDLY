@@ -1305,6 +1305,15 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - Pendência de produto: decidir se o mural de LostReport deve ocultar `description/lost_location` também no serializer (hoje expõe a autenticados).
 - Pendência operacional: smoke prod real depende de `backend/.env.production` com segredos e `BFF_TRUSTED_PROXIES` reais.
 
+### E2E Playwright (mural antifraude)
+
+- Criado `frontend/playwright.config.ts` e `frontend/e2e/` com 4 cenários: fallback para usuário não relacionado, busca pública sem local/descrição ocultos, visão completa do dono e do operador.
+- Scripts `npm run test:e2e`, `test:e2e:ui` e `test:e2e:install`; alvo configurável por `E2E_BASE_URL`.
+- Workflow `.github/workflows/e2e.yml` sobe a stack via Docker Compose, roda `seed_demo`, instala Chromium e executa os testes; publica relatório em caso de falha.
+- `backend/.env.example` passou a incluir `web` em `DJANGO_ALLOWED_HOSTS` para o BFF alcançar `http://web:8000` no Docker dev.
+- Validação local: `npx playwright test` com `E2E_BASE_URL=http://localhost:3001` = 4 passed; `npm run lint` e `tsc --noEmit` OK.
+- Observação: no host Windows/OneDrive o `next dev` dentro do container sofre `Watchpack EIO` no bind mount; para rodar E2E localmente use o Next no host ou reconstrua o container antes.
+
 
 <!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->
