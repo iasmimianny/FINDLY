@@ -259,26 +259,55 @@ Se a URL não aparecer em 60 s, rode
 
 ## 10. Oracle Cloud (VM Always Free)
 
-### 10.1 Criar a VM
+### 10.1 Criar a VM no console
 
-- **Shape recomendado:** `VM.Standard.A1.Flex` (ARM Ampere), 2 OCPU / 12 GB, se
-  houver capacidade na região. As imagens do projeto são multi-arch.
-- **Alternativa:** `VM.Standard.E2.1.Micro` (1 GB). O script cria swap de 2 GB,
-  mas o build do Next.js pode ficar lento ou estourar memória; nesse caso,
-  construa as imagens em outra máquina e publique em um registry.
-- **Imagem:** Ubuntu 22.04 ou 24.04.
-- **Security List/NSG:** libere apenas **SSH (22)**. Não abra 80/443: no modo
-  Quick Tunnel o acesso é uma conexão de **saída** para a Cloudflare.
-- Reserve o IP público (usado pelo SSH; o túnel não depende dele).
+1. Acesse <https://cloud.oracle.com> e use a **home region** (recursos Always
+   Free só existem nela; não dá para trocar depois).
+2. Menu ☰ → **Compute → Instances → Create instance**.
+3. Nome: `findly-prod`.
+4. **Placement:** escolha uma Availability Domain. Se a A1 estiver sem
+   capacidade, tente outra AD.
+5. **Image and shape → Edit:**
+   - Imagem: **Canonical Ubuntu 24.04** (ou 22.04).
+   - Shape: **Ampere → `VM.Standard.A1.Flex`**, 2 OCPU / 12 GB. As imagens do
+     projeto são multi-arch.
+   - Sem capacidade? Tente 1 OCPU / 6 GB, outra AD, ou
+     `VM.Standard.E2.1.Micro` (AMD, 1 GB). Neste último o build do Next pode
+     ficar lento/estourar; o script cria swap de 2 GB.
+6. **Networking:** crie/selecione a VCN e a subnet **pública**; em
+   **Assign a public IPv4 address** deixe **Yes**.
+7. **Add SSH keys:** escolha **Generate a key pair for me** e baixe a chave
+   privada (`.key`) e a pública. Guarde a privada: a Oracle não permite baixar
+   de novo. Não compartilhe nem cole no chat.
+8. **Boot volume:** 50 GB (padrão) serve; 100 GB dá folga, dentro dos 200 GB
+   Always Free.
+9. **Create** e espere o estado **Running**. Copie o **Public IP address**.
+
+**Security List/NSG:** a regra padrão já libera **SSH (22)**. Não abra 80/443:
+no Quick Tunnel o acesso é uma conexão de **saída** para a Cloudflare. Se
+quiser, restrinja a 22 ao seu IP.
 
 ### 10.2 Preparar a VM
 
+Conecte por SSH (no Windows, use o PowerShell com o OpenSSH nativo):
+
 ```bash
+ssh -i C:\caminho\para\sua-chave.key ubuntu@IP_DA_VM
+```
+
+Na VM:
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
 git clone -b audit/remediacao-relatorio-findly https://github.com/iasmimianny/FINDLY.git
 cd FINDLY
 bash backend/scripts/oracle_bootstrap.sh
 # saia e entre de novo (ou `newgrp docker`) para usar docker sem sudo
 ```
+
+Se o repositório for privado, o `git clone` pede usuário/token do GitHub. Nesse
+caso, use um Personal Access Token somente-leitura ou copie o projeto por
+`scp`.
 
 Copie o env do seu PC (o arquivo é gitignored):
 

@@ -65,6 +65,7 @@ echo
 echo "Pronto. Saia e entre de novo (ou rode 'newgrp docker') para usar docker sem sudo."
 echo "Depois, na VM:"
 echo "  1) git clone -b audit/remediacao-relatorio-findly https://github.com/iasmimianny/FINDLY.git"
+echo "     (se faltar git: sudo apt-get install -y git)"
 echo "  2) copie backend/.env.production do seu PC (scp) para a mesma pasta"
 echo "  3) cd FINDLY && make prod-up && make tunnel-url"
 echo
