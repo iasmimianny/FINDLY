@@ -35,7 +35,7 @@ function SummaryContent({ data }: { data: DashboardSummary }) {
           className="group block rounded-xl px-2 py-4 transition hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-blue-600"
         >
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words text-sm font-semibold group-hover:underline">{item.title}</h3><p className="mt-1 text-xs text-gray-600">{item.kind === "found" ? "Encontrado" : "Perdido"} · {item.category}</p></div><span className="shrink-0 rounded-lg bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">{item.status}</span></div>
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600"><span>{item.location}</span><span>{itemDate(item.occurred_at)}</span></p>
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600"><span>{item.location || "Local não informado"}</span><span>{itemDate(item.occurred_at)}</span></p>
           <p className="mt-1 font-mono text-xs text-gray-500">{item.public_code}</p>
         </Link>)}</div> : <div className="py-9 text-center"><SearchX size={32} className="mx-auto mb-3 text-gray-400" aria-hidden="true" /><h3 className="font-semibold">Você ainda não tem registros</h3><p className="mt-2 text-sm text-gray-600">Cadastre um item perdido ou encontrado para acompanhá-lo aqui.</p><CreateItemButton className="mt-4 inline-block rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white">Cadastrar primeiro item</CreateItemButton></div>}
       </section>

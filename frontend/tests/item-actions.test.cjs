@@ -77,3 +77,34 @@ test("public account proxy accepts only supported operations from the same origi
     global.fetch = previous;
   }
 });
+
+test("found item fallbacks hide empty antifraud fields without hiding authorized data", () => {
+  const { itemLocationLabel, itemDescriptionLabel } = load("lib/items.ts");
+  const redactedFound = {
+    id: 1,
+    public_code: "ABCDEFGH23",
+    title: "Carteira",
+    description: "",
+    category: "carteiras",
+    category_display: "Carteiras e bolsas",
+    status: "EM_CUSTODIA",
+    status_display: "Em custódia",
+    found_location: "",
+    created_at: "2026-12-03T00:00:00Z",
+  };
+  assert.equal(itemLocationLabel(redactedFound, "found", false), "Local reservado para verificação");
+  assert.equal(
+    itemDescriptionLabel(redactedFound, "found", false),
+    "Descrição reservada para verificação de propriedade."
+  );
+  assert.equal(itemLocationLabel(redactedFound, "found", true), "Local não informado");
+  assert.equal(itemDescriptionLabel(redactedFound, "found", true), "Sem descrição informada.");
+
+  const authorizedFound = {
+    ...redactedFound,
+    description: "Couro marrom com zíper.",
+    found_location: "Bloco B",
+  };
+  assert.equal(itemLocationLabel(authorizedFound, "found", false), "Bloco B");
+  assert.equal(itemDescriptionLabel(authorizedFound, "found", false), "Couro marrom com zíper.");
+});

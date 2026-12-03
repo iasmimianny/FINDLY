@@ -331,7 +331,11 @@ export default function ItemList({
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Nome, descrição, local ou código"
+                  placeholder={
+                    !mine && query.kind === "found"
+                      ? "Nome ou código"
+                      : "Nome, descrição, local ou código"
+                  }
                   className={inputClass}
                 />
               </div>

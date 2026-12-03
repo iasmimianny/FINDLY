@@ -26,7 +26,7 @@ function recentRecords(found: Item[], lost: Item[]): DashboardRecord[] {
   const map = (items: Item[], kind: ItemKind): DashboardRecord[] => items.map((item) => ({
     kind, public_code: item.public_code, title: item.title,
     category: item.category_display, status: item.status_display,
-    location: item.found_location ?? item.lost_location ?? "",
+    location: (item.found_location || item.lost_location || "").trim(),
     occurred_at: item.found_at ?? item.lost_at ?? "", created_at: item.created_at,
   }));
   return [...map(found, "found"), ...map(lost, "lost")]

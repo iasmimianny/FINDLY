@@ -91,9 +91,9 @@ export default function ClaimModal({
         </div>
 
         <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
-          Sua solicitação será analisada por um funcionário.
-          Após a aprovação, você receberá uma autorização
-          de retirada.
+          Por segurança, a descrição completa e o local exato do achado ficam
+          reservados no mural. Sua solicitação será analisada por um funcionário
+          e, após a aprovação, você receberá uma autorização de retirada.
         </p>
 
         <Link href="/minhas-solicitacoes" className="block text-sm font-semibold text-blue-700 underline">Acompanhar em Minhas solicitações</Link>

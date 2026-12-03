@@ -239,6 +239,21 @@ export function itemDate(value?: string) {
     : date.toLocaleDateString("pt-BR");
 }
 
+export function itemLocationLabel(item: Item, kind: ItemKind, own = false) {
+  const raw = (kind === "found" ? item.found_location : item.lost_location)?.trim();
+  if (raw) return raw;
+  if (kind === "found" && !own) return "Local reservado para verificação";
+  return "Local não informado";
+}
+
+export function itemDescriptionLabel(item: Item, kind: ItemKind, own = false) {
+  if (item.description?.trim()) return item.description;
+  if (kind === "found" && !own) {
+    return "Descrição reservada para verificação de propriedade.";
+  }
+  return "Sem descrição informada.";
+}
+
 export function occurrenceDate(value: string) {
   const date = new Date(`${value}T00:00:00`);
 
