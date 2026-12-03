@@ -1365,6 +1365,10 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - `docs/deploy-producao.md` §10: runbook Oracle (shape A1.Flex recomendado,
   E2.1.Micro com swap, Security List só com 22, clone, env por `scp`,
   `prod-up`/`tunnel-url`, reboot/backup).
+- Correção de mídia: o BFF passou a usar `DJANGO_API_URL=http://nginx:80` (não
+  `web:8000`), porque em produção só o nginx serve `/media/`; `nginx` ganhou
+  healthcheck e entrou no `depends_on` do `frontend`. `DJANGO_ALLOWED_HOSTS`
+  ganhou `nginx` e `next.config.mjs` ganhou o remotePattern do nginx.
 - Validação: `py_compile` OK, `docker compose ... config --quiet` OK e validador
   com **1 erro** restante (`EMAIL_HOST_PASSWORD`, App Password do Gmail, que só
   o dono da conta pode gerar). Nenhum deploy executado.
