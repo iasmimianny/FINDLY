@@ -1,0 +1,45 @@
+# --- SO / editores -----------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- Python / ambiente virtual ----------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Django local ------------------------------------------------------------
+media/
+staticfiles/
+logs/
+db.sqlite3
+db.sqlite3-journal
+celerybeat-schedule
+celerybeat.pid
+
+# --- Node / Next.js ----------------------------------------------------------
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# --- Variáveis de ambiente (NUNCA versionar) --------------------------------
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# --- Logs --------------------------------------------------------------------
+*.log
