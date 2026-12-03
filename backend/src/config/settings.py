@@ -128,6 +128,9 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Registra o usuário da requisição nos modelos com histórico (auditoria).
     "simple_history.middleware.HistoryRequestMiddleware",
+    # Log por requisição no log do container. Desligado por padrão
+    # (REQUEST_LOG_ENABLED=False). Por último para ver user/IP já resolvidos.
+    "security.request_logging.RequestLogMiddleware",
 ]
 
 # ===========================================================================
@@ -438,6 +441,9 @@ try:
 except OSError:  # pragma: no cover - sistema de arquivos somente leitura
     pass
 
+# Log por requisição no log do container. Default desligado.
+REQUEST_LOG_ENABLED = env.bool("REQUEST_LOG_ENABLED", default=False)
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -472,6 +478,13 @@ LOGGING = {
         # Eventos capturados pelo honeypot (acessos ao /admin e iscas).
         "findly.security": {
             "handlers": ["console", "security_file"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Log por requisição (security.request_logging). Saída no stdout do
+        # container. Só é emitido quando REQUEST_LOG_ENABLED=True.
+        "findly.request": {
+            "handlers": ["console"],
             "level": "INFO",
             "propagate": False,
         },
