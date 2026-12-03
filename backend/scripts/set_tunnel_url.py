@@ -84,14 +84,17 @@ def restart_services(env_path: Path, compose_path: Path) -> None:
     docker = shutil.which("docker")
     if not docker:
         raise SystemExit("docker não encontrado no PATH.")
+    compose = [
+        docker,
+        "compose",
+        "--env-file",
+        str(env_path.resolve()),
+        "-f",
+        str(compose_path.resolve()),
+    ]
     result = subprocess.run(
         [
-            docker,
-            "compose",
-            "--env-file",
-            str(env_path.resolve()),
-            "-f",
-            str(compose_path.resolve()),
+            *compose,
             "up",
             "-d",
             "--force-recreate",
@@ -108,6 +111,13 @@ def restart_services(env_path: Path, compose_path: Path) -> None:
             "  docker compose --env-file backend/.env.production "
             "-f backend/docker-compose.prod.yml up -d --force-recreate web worker beat"
         )
+    # `web` foi recriado e tem outro IP; o nginx precisa re-resolver o upstream.
+    # `restart` (não `--force-recreate`) preserva o IP do próprio nginx.
+    subprocess.run(
+        [*compose, "restart", "nginx"],
+        cwd=compose_path.parent,
+        check=False,
+    )
 
 
 def main() -> int:

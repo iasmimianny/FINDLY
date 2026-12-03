@@ -39,3 +39,6 @@ django-celery-results==2.6.0
 
 # --- Servidor WSGI (produção) -----------------------------------------------
 gunicorn==26.2.0
+# Backend de arquivos estáticos usado por STORAGES (`CompressedManifest...`).
+# O collectstatic da imagem de produção precisa; o nginx também serve /static/.
+whitenoise==6.12.0

@@ -1349,7 +1349,8 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - `backend/scripts/set_tunnel_url.py` + `make tunnel-url`: leem a URL
   `trycloudflare.com` dos logs do `cloudflared`, gravam em
   `FRONTEND_URL`/CORS/CSRF e recriam `web`/`worker`/`beat` (com `--url` e
-  `--no-restart` como escapes).
+  `--no-restart` como escapes). Depois reiniciam o `nginx` (não recriam) para
+  re-resolver o IP novo do `web`, evitando 502; `restart` preserva o IP do nginx.
 - `check_prod_env.py`: `DEPLOY_MODE=cloudflare_quick_tunnel` passa a tratar a URL
   efêmera do túnel como **aviso** (antes era erro), mantendo erro nos demais
   modos; o `.env.production.example` documenta o modo.
