@@ -32,6 +32,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Instala as dependencias do frontend antes de subir a stack. O container
+      # de dev monta ./frontend como bind mount; instalar depois pode esbarrar
+      # em node_modules criado como root pelo Docker.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias do frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Instalar Chromium do Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
       - name: Preparar env de desenvolvimento
         run: |
           cp backend/.env.example backend/.env
@@ -51,27 +68,13 @@ jobs:
             echo "aguardando stack ($attempt/60)..."
             sleep 5
           done
-          echo "stack não ficou pronta a tempo"
+          echo "stack nao ficou pronta a tempo"
           docker compose -f docker-compose.yml ps
           docker compose -f docker-compose.yml logs --tail=150
           exit 1
 
       - name: Carregar dados demo
         run: docker compose -f docker-compose.yml exec -T web python manage.py seed_demo
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Instalar dependências do frontend
-        working-directory: frontend
-        run: npm ci
-
-      - name: Instalar Chromium do Playwright
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
 
       - name: Rodar testes E2E
         working-directory: frontend
@@ -84,7 +87,7 @@ jobs:
         if: failure()
         run: docker compose -f docker-compose.yml logs --tail=250
 
-      - name: Publicar relatório do Playwright
+      - name: Publicar relatorio do Playwright
         if: failure()
         uses: actions/upload-artifact@v4
         with:
