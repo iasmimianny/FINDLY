@@ -1,9 +1,9 @@
 # =============================================================================
 # Findly Backend — Orquestração de PRODUÇÃO (Docker Compose)
 # =============================================================================
-# Serviços: web (gunicorn), worker/beat (Celery), db, redis, frontend (Next/BFF)
-# e cloudflared (Quick Tunnel). O nginx também sobe, mas fica em 127.0.0.1 e só
-# é usado para o admin/estáticos.
+# Serviços: web (gunicorn), worker/beat (Celery), db, redis, frontend (Next/BFF),
+# cloudflared (Quick Tunnel) e nginx (entrada interna que serve /media/ e faz
+# proxy para o gunicorn). No host, o nginx fica em 127.0.0.1.
 #
 # Uso:
 #   cp .env.production.example .env.production
@@ -206,16 +206,19 @@ services:
       dockerfile: Dockerfile
       target: runner
       args:
-        # O rewrite de /media do next.config.mjs é resolvido no build.
-        DJANGO_API_URL: http://web:8000
+        # O rewrite de /media do next.config.mjs é resolvido no build. Usamos o
+        # nginx (e não `web`) porque é ele que serve /media/ em produção.
+        DJANGO_API_URL: http://nginx:80
     environment:
       NODE_ENV: production
-      DJANGO_API_URL: http://web:8000
+      DJANGO_API_URL: http://nginx:80
       BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:?defina BFF_SHARED_SECRET em .env.production}
     expose:
       - "3000"
     depends_on:
       web:
+        condition: service_healthy
+      nginx:
         condition: service_healthy
     restart: unless-stopped
     networks:
@@ -251,6 +254,13 @@ services:
     depends_on:
       web:
         condition: service_healthy
+    healthcheck:
+      # /health/ é proxied para o gunicorn; confirma nginx + Django juntos.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
     networks:
       - findly_network

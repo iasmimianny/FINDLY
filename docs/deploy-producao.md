@@ -95,10 +95,10 @@ Ordem executada pelo Compose:
 3. `web` (gunicorn) só sobe depois do `migrate` concluir; healthcheck em
    `http://localhost:8000/health/`.
 4. `worker` e `beat` sobem após o `migrate`.
-5. `frontend` (Next.js/BFF) sobe com `web` healthy e fala com a API em
-   `http://web:8000`.
+5. `frontend` (Next.js/BFF) sobe com `web` e `nginx` healthy e fala com a API em
+   `http://nginx:80` (o nginx serve `/media/` e faz proxy do resto).
 6. `cloudflared` publica o frontend em uma URL `https://...trycloudflare.com`.
-7. `nginx` só sobe com `web` healthy (fica em `127.0.0.1`, para uso local).
+7. `nginx` fica em `127.0.0.1` no host, para uso local/admin.
 
 Crie o superusuário administrativo:
 
@@ -114,8 +114,9 @@ não fica acessível pela internet.
 ## 5. Configurar o frontend
 
 **Nesta entrega (mesma VM/Oracle):** o serviço `frontend` do Compose já recebe
-`DJANGO_API_URL=http://web:8000` e `BFF_SHARED_SECRET` do
-`backend/.env.production`. Não é preciso criar `frontend/.env.production`.
+`DJANGO_API_URL=http://nginx:80` e `BFF_SHARED_SECRET` do
+`backend/.env.production`. Não é preciso criar `frontend/.env.production`. O
+`nginx` é usado no lugar do `web` porque é ele que serve os uploads de `/media/`.
 
 Se o frontend rodar em um provedor separado (Vercel, outra VM), configure:
 
@@ -207,7 +208,7 @@ NOTIFICATIONS_PUSH_ENABLED=False
 ```
 
 `SECURE_SSL_REDIRECT=False` é intencional: o TLS termina no túnel e o BFF chama
-o Django por `http://web:8000`. Como a API não é publicada, não há HTTP exposto
+o Django por `http://nginx:80`. Como a API não é publicada, não há HTTP exposto
 na internet. O validador trata isso como **aviso**, não erro.
 
 `NOTIFICATIONS_PUSH_ENABLED=False`: o frontend não tem subscription de Web Push

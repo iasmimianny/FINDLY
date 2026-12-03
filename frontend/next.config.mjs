@@ -10,6 +10,7 @@ const nextConfig = {
       { protocol: 'http', hostname: 'localhost', port: '8000', pathname: '/media/**' },
       { protocol: 'http', hostname: '127.0.0.1', port: '8000', pathname: '/media/**' },
       { protocol: 'http', hostname: 'web', port: '8000', pathname: '/media/**' },
+      { protocol: 'http', hostname: 'nginx', port: '80', pathname: '/media/**' },
     ],
   },
   async rewrites() {
