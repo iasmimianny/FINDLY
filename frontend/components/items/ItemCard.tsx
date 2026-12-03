@@ -100,7 +100,7 @@ export default function ItemCard({
           </summary>
 
           <p className="mt-3 whitespace-pre-wrap break-words leading-6 text-gray-700">
-            {item.description}
+            {(item.description || "Descrição disponível para verificação pelo responsável.")}
           </p>
 
           {item.contact_note && (

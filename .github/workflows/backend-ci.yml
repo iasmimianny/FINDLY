@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   push:
-    branches: [main, felipe]
+    branches: [main, felipe, audit/remediacao-relatorio-findly]
   pull_request:
     branches: [main, felipe]
 
@@ -51,6 +51,9 @@ jobs:
 
       - name: Black
         run: black --check src
+
+      - name: Pip audit
+        run: pip-audit -r requirements.txt
 
   test:
     name: Testes e schema

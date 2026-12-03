@@ -17,3 +17,5 @@ black==26.10.1
 # --- Utilidades de DX -------------------------------------------------------
 ipython==9.17.1
 django-extensions==4.1
+
+pip-audit==2.9.0

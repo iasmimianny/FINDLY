@@ -1,12 +1,12 @@
+﻿# =============================================================================
+# Findly Backend — Orquestração local (somente backend)
 # =============================================================================
-# Findly Backend — Orquestração local (Docker Compose)
-# =============================================================================
-# Serviços: web (Django), worker/beat (Celery), db (PostgreSQL) e redis.
-# Suba tudo com:  docker compose up -d --build   (ou: make up)
+# Use este arquivo quando quiser rodar só o backend a partir de backend/.
+# Para rodar back + front juntos, use o docker-compose.yml da raiz do repo.
 # =============================================================================
 name: findly
 
-# Variáveis compartilhadas pelos serviços da aplicação (hosts internos da rede).
+# Vari├íveis compartilhadas pelos servi├ºos da aplica├º├úo (hosts internos da rede).
 x-app-environment: &app-environment
   POSTGRES_HOST: db
   POSTGRES_PORT: "5432"
@@ -57,15 +57,15 @@ services:
       - findly_network
 
   # ---------------------------------------------------------------------------
-  # Migrações (serviço one-shot): aplica as migrações uma única vez e encerra.
-  # web/worker/beat só iniciam após este serviço concluir com sucesso.
+  # Migra├º├Áes (servi├ºo one-shot): aplica as migra├º├Áes uma ├║nica vez e encerra.
+  # web/worker/beat s├│ iniciam ap├│s este servi├ºo concluir com sucesso.
   # ---------------------------------------------------------------------------
   migrate:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: findly_migrate
-    # Aplica migrações e registra as tarefas periódicas do beat (idempotente).
+    # Aplica migra├º├Áes e registra as tarefas peri├│dicas do beat (idempotente).
     command: sh -c "python manage.py migrate --noinput && python manage.py setup_periodic_tasks"
     env_file:
       - .env
@@ -84,7 +84,7 @@ services:
     restart: "no"
 
   # ---------------------------------------------------------------------------
-  # Aplicação Django (servidor de desenvolvimento)
+  # Aplica├º├úo Django (servidor de desenvolvimento)
   # ---------------------------------------------------------------------------
   web:
     build:
@@ -96,7 +96,7 @@ services:
       - .env
     environment:
       <<: *app-environment
-      RUN_MIGRATIONS: "0"   # as migrações são aplicadas pelo serviço `migrate`
+      RUN_MIGRATIONS: "0"   # as migra├º├Áes s├úo aplicadas pelo servi├ºo `migrate`
     volumes:
       - .:/app
       - media_volume:/app/media
@@ -111,7 +111,7 @@ services:
       - findly_network
 
   # ---------------------------------------------------------------------------
-  # Celery worker (tarefas assíncronas)
+  # Celery worker (tarefas ass├¡ncronas)
   # ---------------------------------------------------------------------------
   worker:
     build:
@@ -123,7 +123,7 @@ services:
       - .env
     environment:
       <<: *app-environment
-      RUN_MIGRATIONS: "0"   # as migrações são aplicadas pelo serviço `migrate`
+      RUN_MIGRATIONS: "0"   # as migra├º├Áes s├úo aplicadas pelo servi├ºo `migrate`
     volumes:
       - .:/app
       - media_volume:/app/media
@@ -135,7 +135,7 @@ services:
       - findly_network
 
   # ---------------------------------------------------------------------------
-  # Celery beat (agendador de tarefas periódicas)
+  # Celery beat (agendador de tarefas peri├│dicas)
   # ---------------------------------------------------------------------------
   beat:
     build:

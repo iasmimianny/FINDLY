@@ -34,10 +34,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       signal: AbortSignal.timeout(15000),
     });
     const retryAfter = upstream.headers.get("retry-after");
-    return NextResponse.json(await upstream.json(), {
-      status: upstream.status,
-      headers: retryAfter ? { ...headers, "Retry-After": retryAfter } : headers,
-    });
+    const responseHeaders = retryAfter ? { ...headers, "Retry-After": retryAfter } : headers;
+    const contentType = upstream.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const parsed = await upstream.json().catch(() => null);
+      if (parsed && typeof parsed === "object") {
+        return NextResponse.json(parsed, { status: upstream.status, headers: responseHeaders });
+      }
+    }
+    return NextResponse.json(
+      { detail: `Resposta inválida do serviço de conta (HTTP ${upstream.status}).` },
+      { status: upstream.ok ? 502 : upstream.status, headers: responseHeaders }
+    );
   } catch {
     return NextResponse.json({ detail: "O serviço de conta está indisponível. Tente novamente." }, { status: 502, headers });
   }

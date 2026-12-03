@@ -90,13 +90,14 @@ class AdminUserUpdateSerializer(serializers.ModelSerializer):
                 "Use /api/users/me/ para alterar seus próprios dados."
             )
 
-        if (
-            self.instance.is_superuser
-            and "role" in attrs
-            and attrs["role"] != Role.ADMIN
-        ):
-            raise serializers.ValidationError(
-                {"role": "Um superusuário não pode perder o papel de administrador."}
-            )
+        if self.instance.is_superuser:
+            if "role" in attrs and attrs["role"] != Role.ADMIN:
+                raise serializers.ValidationError(
+                    {"role": "Um superusuário não pode perder o papel de administrador."}
+                )
+            if "is_active" in attrs and attrs["is_active"] is False:
+                raise serializers.ValidationError(
+                    {"is_active": "Um superusuário não pode ser desativado por esta rota."}
+                )
 
         return attrs

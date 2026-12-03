@@ -28,9 +28,7 @@ def test_operator_cannot_approve_item_from_another_block(pending_claim):
         {"decision_note": "Teste de isolamento por bloco"},
         format="json",
     )
-    assert (
-        response.status_code == 403
-    ), f"Operador não designado aprovou reivindicação: HTTP {response.status_code}"
+    assert response.status_code in {403, 404}
 
 
 def test_operator_cannot_deliver_item_from_another_block(pending_claim, operator_user):
@@ -107,7 +105,7 @@ def test_operator_cannot_reject_item_from_another_block(pending_claim):
         {"decision_note": "Outro bloco"},
         format="json",
     )
-    assert response.status_code == 403
+    assert response.status_code in {403, 404}
     pending_claim.refresh_from_db()
     assert pending_claim.status == "PENDING"
 

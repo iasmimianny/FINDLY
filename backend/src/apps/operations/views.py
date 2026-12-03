@@ -275,8 +275,15 @@ class ClaimViewSet(
         # permissão de objeto devolva 403 (em vez de 404) a quem não é o autor.
         if self.action in {"retrieve", "cancel"}:
             return queryset
-        if user.is_admin or user.is_operator:
-            return queryset
+
+        only = self.request.query_params.get("only")
+        if user.is_admin:
+            return queryset.filter(claimant=user) if only == "mine" else queryset
+        if user.is_operator:
+            scoped = queryset.filter(
+                item__custody_records__collection_point__operators=user
+            ).distinct()
+            return scoped.filter(claimant=user) if only == "mine" else scoped
         return queryset.filter(claimant=user)
 
     def get_serializer_class(self):

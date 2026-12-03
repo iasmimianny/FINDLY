@@ -44,11 +44,36 @@ export type LoginResposta = {
 // TRATAMENTO DE ERROS
 // ========================================
 
+export type ApiFieldErrors = Record<string, string[]>;
+
+function normalizeFieldErrors(data: unknown): ApiFieldErrors | undefined {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const out: ApiFieldErrors = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (key === "detail") continue;
+    if (typeof value === "string") out[key] = [value];
+    else if (Array.isArray(value)) out[key] = value.filter((v): v is string => typeof v === "string");
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function pickApiMessage(data: unknown, fallback: string): string {
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    const detail = (data as Record<string, unknown>).detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    const fieldErrors = normalizeFieldErrors(data);
+    const first = fieldErrors ? Object.values(fieldErrors)[0]?.[0] : undefined;
+    if (first) return first;
+  }
+  return fallback;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly errors?: Record<string, string | string[]>
+    public readonly errors?: unknown,
+    public readonly fieldErrors?: ApiFieldErrors
   ) {
     super(message);
     this.name = "ApiError";

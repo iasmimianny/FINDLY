@@ -39,7 +39,56 @@ function Withdrawal({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState("");
   const lock = useRef(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  function stopScan() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setScanning(false);
+  }
+
+  async function startScan() {
+    setScanError("");
+    if (!("mediaDevices" in navigator) || !navigator.mediaDevices.getUserMedia) {
+      setScanError("Câmera indisponível neste navegador. Use o campo manual.");
+      return;
+    }
+    const BD = (window as any).BarcodeDetector;
+    if (!BD) {
+      setScanError("Leitura de QR por câmera não suportada neste navegador. Use o campo manual.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      streamRef.current = stream;
+      setScanning(true);
+      requestAnimationFrame(async () => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play().catch(() => undefined);
+        const detector = new BD({ formats: ["qr_code"] });
+        const tick = async () => {
+          if (!streamRef.current || !videoRef.current) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            const value = codes?.[0]?.rawValue;
+            if (value) { setToken(String(value).trim()); stopScan(); return; }
+          } catch {}
+          if (streamRef.current) requestAnimationFrame(() => { void tick(); });
+        };
+        void tick();
+      });
+    } catch {
+      setScanError("Não foi possível acessar a câmera. Verifique permissão e use o campo manual.");
+      stopScan();
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (lock.current || uncertain || !token.trim()) return;
     const form = event.currentTarget;
@@ -47,11 +96,16 @@ function Withdrawal({ onChanged }: { onChanged: () => void }) {
     try {
       const result = await readItemResponse<{ item: { title: string; status: string; public_code: string }; claim: Claim }>(await fetch("/api/staff/withdrawal/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token.trim() }) }));
       if (!result.item?.public_code || result.item.status !== "DEVOLVIDO" || !result.claim?.id) throw new Error("Não foi possível confirmar a retirada.");
-      setSuccess(`Retirada confirmada: ${result.item.title} (${result.item.public_code}).`); setToken(""); form.reset(); onChanged();
+      setSuccess(`Retirada confirmada: ${result.item.title} (${result.item.public_code}).`); setToken(""); form.reset(); stopScan(); onChanged();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível confirmar a retirada."); if (!(reason instanceof ItemApiError) || reason.status >= 500 || reason.status < 400) setUncertain(true); }
     finally { lock.current = false; setBusy(false); }
   }
-  return <section className={`${box} mb-7`}><h2 className="text-xl font-bold">Confirmar entrega ao proprietário</h2><p className="my-3 text-sm text-gray-600">Confira a autorização apresentada e confirme somente no momento da entrega física. Cole o token ou o conteúdo do QR de retirada.</p><form onSubmit={submit} className="space-y-3"><label htmlFor="withdrawal-token" className="text-sm font-semibold">Token de retirada</label><input id="withdrawal-token" type="password" autoComplete="off" maxLength={255} value={token} onChange={(event) => setToken(event.target.value)} disabled={busy || uncertain} required className={field} /><label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" required disabled={busy || uncertain} className="mt-1" />Conferi o proprietário e estou entregando o objeto.</label><button disabled={busy || uncertain} className={button}>{busy ? "Confirmando…" : "Confirmar retirada"}</button></form>{success && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-800">{success}</p>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}{uncertain && <div className="mt-3 text-sm text-amber-900"><p>A resposta ficou incerta. Confira o inventário e o histórico antes de tentar outra confirmação.</p><button type="button" onClick={() => { setUncertain(false); setError(""); setToken(""); }} className="mt-2 font-semibold underline">Já conferi o resultado</button></div>}</section>;
+
+  return <section className={`${box} mb-7`}><h2 className="text-xl font-bold">Confirmar entrega ao proprietário</h2><p className="my-3 text-sm text-gray-600">Confira a autorização apresentada e confirme somente no momento da entrega física. Escaneie o QR ou cole o token manualmente.</p>
+    <div className="mb-4 flex flex-wrap gap-3"><button type="button" onClick={() => scanning ? stopScan() : void startScan()} className="rounded-xl border px-4 py-3 text-sm font-semibold">{scanning ? "Parar câmera" : "Ler QR pela câmera"}</button>{scanning && <span className="self-center text-sm text-gray-600">Aponte a câmera para o QR de retirada.</span>}</div>
+    {scanning && <div className="mb-4 overflow-hidden rounded-xl border bg-black"><video ref={videoRef} className="max-h-72 w-full object-cover" muted playsInline /></div>}
+    {scanError && <p role="status" className="mb-4 text-sm text-amber-800">{scanError}</p>}
+    <form onSubmit={submit} className="space-y-3"><label htmlFor="withdrawal-token" className="text-sm font-semibold">Token de retirada</label><input id="withdrawal-token" type="text" autoComplete="off" maxLength={255} value={token} onChange={(event) => setToken(event.target.value)} disabled={busy || uncertain} required className={field} /><label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" required disabled={busy || uncertain} className="mt-1" />Conferi o proprietário e estou entregando o objeto.</label><button disabled={busy || uncertain} className={button}>{busy ? "Confirmando..." : "Confirmar retirada"}</button></form>{success && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-sm text-green-800">{success}</p>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}{uncertain && <div className="mt-3 text-sm text-amber-900"><p>A resposta ficou incerta. Confira o inventário e o histórico antes de tentar outra confirmação.</p><button type="button" onClick={() => { setUncertain(false); setError(""); setToken(""); }} className="mt-2 font-semibold underline">Já conferi o resultado</button></div>}</section>;
 }
 function Returns({ initialCode }: { initialCode: string }) {
   const [filters, setFilters] = useState({ search: "", status: "PENDING", item: /^[A-Z2-9]{10}$/.test(initialCode) ? initialCode : "", page: 1 });

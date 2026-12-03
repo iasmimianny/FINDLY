@@ -10,7 +10,7 @@ from apps.notifications.models import PushSubscription
 
 pytestmark = pytest.mark.django_db
 
-ENDPOINT = "https://push.example.com/subscriptions/abc123"
+ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123"
 
 
 def _payload(**overrides) -> dict:
@@ -37,7 +37,7 @@ def test_create_and_list_subscription(auth_client, user):
     assert response.status_code == 201
     body = response.json()
     assert body["endpoint"] == ENDPOINT
-    assert body["keys"] == {"p256dh": "p" * 40, "auth": "a" * 20}
+    assert "keys" not in body  # segredos não devem vazar
 
     subscription = PushSubscription.objects.get()
     assert subscription.user == user
@@ -104,7 +104,7 @@ def test_list_only_returns_own_subscriptions(auth_client, user, other_user):
     )
     PushSubscription.objects.create(
         user=other_user,
-        endpoint="https://push.example.com/subscriptions/other",
+        endpoint="https://fcm.googleapis.com/fcm/send/other",
         p256dh="p" * 40,
         auth="a" * 20,
     )

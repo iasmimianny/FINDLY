@@ -1,6 +1,6 @@
 import { refreshSession } from "./lib/session-refresh";
 import { staffAccountRedirect } from "./lib/navigation";
-﻿import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 const API_URL = (
   process.env.DJANGO_API_URL ??
@@ -102,7 +102,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
     "/dashboard/:path*",
     "/perfil/:path*",
     "/notificacoes/:path*",

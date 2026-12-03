@@ -7,7 +7,25 @@ const API_URL = (
   "http://localhost:8000"
 ).replace(/\/+$/, "");
 
+function bffHeaders(request: Request): HeadersInit {
+  const secret = process.env.BFF_SHARED_SECRET;
+  if (!secret) return {};
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const real = request.headers.get("x-real-ip")?.trim();
+  const ip = forwarded || real;
+  const h: Record<string, string> = { "X-Findly-BFF-Secret": secret };
+  if (ip) h["X-Findly-Client-IP"] = ip;
+  return h;
+}
+
 export async function POST(request: NextRequest) {
+  const headers = { "Cache-Control": "private, no-store" };
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
+    return NextResponse.json(
+      { detail: "Origem da solicitação inválida." },
+      { status: 403, headers }
+    );
+  }
   try {
     const dados = await request.json();
 
@@ -19,7 +37,7 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         { detail: "Informe seu e-mail e sua senha." },
-        { status: 400 }
+        { status: 400, headers }
       );
     }
 
@@ -28,6 +46,7 @@ export async function POST(request: NextRequest) {
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        ...(bffHeaders(request) as Record<string,string>),
       },
       body: JSON.stringify({
         email: dados.email.trim(),
@@ -43,7 +62,7 @@ export async function POST(request: NextRequest) {
       console.error("Login: resposta inválida do backend", resposta.status);
       return NextResponse.json(
         { detail: `O backend retornou uma resposta inválida ao entrar (HTTP ${resposta.status}).` },
-        { status: 502 }
+        { status: 502, headers }
       );
     }
 
@@ -54,21 +73,21 @@ export async function POST(request: NextRequest) {
             resultado.detail ??
             "Não foi possível realizar o login.",
         },
-        { status: resposta.status }
+        { status: resposta.status, headers }
       );
     }
 
     if (!resultado.access || !resultado.refresh || !resultado.user) {
       return NextResponse.json(
         { detail: "Resposta de autenticação inválida." },
-        { status: 502 }
+        { status: 502, headers }
       );
     }
 
     const response = NextResponse.json({
       detail: "Login realizado com sucesso.",
       user: resultado.user,
-    });
+    }, { headers });
 
     response.cookies.set("findly_access", resultado.access, {
       httpOnly: true,
@@ -90,7 +109,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { detail: "Não foi possível conectar ao servidor." },
-      { status: 500 }
+      { status: 500, headers }
     );
   }
 }

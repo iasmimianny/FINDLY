@@ -218,18 +218,24 @@ def test_item_label_requires_authentication(api_client, found_item):
     assert api_client.get(label_url(found_item)).status_code == 401
 
 
-def test_only_claimant_can_read_active_token(
-    operator_client, other_client, approved_claim
+def test_claimant_can_read_own_active_token_and_unrelated_user_cannot(
+    operator_client, auth_client, other_client, approved_claim
 ):
+    # approved_claim.claimant is other_user (other_client)
     url = reverse("operations:claim-detail", args=[approved_claim.pk])
-    response = operator_client.get(url)
+    operator_response = operator_client.get(url)
 
-    assert response.status_code == 200
-    withdrawal = response.json()["withdrawal"]
+    assert operator_response.status_code == 200
+    withdrawal = operator_response.json()["withdrawal"]
     assert withdrawal["is_valid"] is True
-    assert withdrawal["token"] is None
-    owner = other_client.get(url)
-    assert owner.json()["withdrawal"]["token"] == approved_claim.withdrawal.token
+    assert withdrawal["token"] is None  # operador responsável não recebe token
+
+    claimant_response = other_client.get(url)
+    assert claimant_response.status_code == 200
+    assert claimant_response.json()["withdrawal"]["token"] == approved_claim.withdrawal.token
+
+    # usuário comum sem relação não deve acessar
+    assert auth_client.get(url).status_code == 403
 
 
 def test_terminal_item_cannot_be_claimed_after_withdrawal(

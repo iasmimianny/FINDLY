@@ -14,6 +14,7 @@ Rotas montadas em ``/api/items/`` (ver ``urls.py``):
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -225,6 +226,11 @@ class FoundItemViewSet(
         """Recebe uma imagem, remove EXIF e salva a versão comprimida."""
 
         item = self.get_object()
+        max_photos = int(getattr(settings, "MAX_PHOTOS_PER_ITEM", 5))
+        if item.photos.count() >= max_photos:
+            raise ValidationError(
+                {"image": [f"Este item já atingiu o limite de {max_photos} fotos."]}
+            )
 
         serializer = self.get_serializer(
             data=request.data,

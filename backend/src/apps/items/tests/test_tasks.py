@@ -126,17 +126,21 @@ def test_setup_periodic_tasks_is_idempotent():
     call_command("setup_periodic_tasks")
 
     names = set(PeriodicTask.objects.values_list("name", flat=True))
-    assert names == {
-        "Findly — expirar itens achados",
-        "Findly — expirar alertas de perda",
-        "Findly — limpar QR de retirada vencidos",
-    }
-    assert PeriodicTask.objects.filter(enabled=True).count() == 3
+    for fragment in [
+        "expirar itens achados",
+        "expirar alertas de perda",
+        "limpar QR de retirada vencidos",
+        "limpar tokens JWT expirados",
+        "limpar resultados Celery expirados",
+    ]:
+        assert any(fragment in n for n in names), names
+    assert PeriodicTask.objects.filter(enabled=True).count() == 5
 
     call_command("setup_periodic_tasks")
-    assert PeriodicTask.objects.count() == 3
+    assert PeriodicTask.objects.filter(enabled=True).count() == 5
 
-    task = PeriodicTask.objects.get(name="Findly — expirar itens achados")
+    task = PeriodicTask.objects.filter(name__contains="expirar itens achados").first()
+    assert task is not None
     assert task.task == "apps.items.tasks.expire_found_items"
     assert task.crontab.hour == "3"
     assert task.crontab.minute == "0"

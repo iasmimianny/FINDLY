@@ -1254,6 +1254,46 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 2. Rodar `npm run dev` em `frontend/` e acessar `http://localhost:3000`.
 
 <!-- ===================================================================== -->
+<!-- 2026-12-03 - Auditoria/remediação relatório Findly (Codex)            -->
+<!-- ===================================================================== -->
+
+## 2026-12-03 - Auditoria e remediação do relatório Findly
+
+### Resumo
+- Relatório `relatorio_avaliacao_findly.md` preservado como histórico (não alterado).
+- Criado tracker `docs/auditoria-remediacao-findly.md` com achados confirmados, gaps, pendências e validações.
+- Branch de trabalho: `audit/remediacao-relatorio-findly` (sem commit/push em main).
+
+### Segurança / backend
+- Honeypot: validação/normalização de IP, XFF só de proxies confiáveis, blocklist por chave com TTL, sem `time.sleep` síncrono, logs sanitizados (`backend/src/security/honeypot.py`, `settings.py`).
+- Contrato BFF->Django para IP confiável: `security.bff_client_ip.BffClientIpMiddleware` aceita `X-Findly-Client-IP` somente com `BFF_SHARED_SECRET` e `REMOTE_ADDR` confiável; remove XFF/X-Real-IP após confiança (`backend/src/security/bff_client_ip.py`, `settings.py`, BFF routes, compose/env).
+- Hardening: `DRF NUM_PROXIES`, headers seguros base, nginx `/media` com `X-Content-Type-Options` e CSP restritiva, `API_DOCS_ENABLED` gateado por env (default DEBUG), Argon2 adicionado, `MAX_IMAGE_PIXELS`, `MAX_PHOTOS_PER_ITEM`.
+- Push subscriptions: não expõe `p256dh/auth`, valida endpoint, reativa `is_active` no resubscribe.
+- Usuários: superuser não desativável por rota admin; revoga tokens em mudanças sensíveis (is_active/role/is_superuser).
+- Claims/antifraude: operador limitado a claims por custódia nos pontos operados; permissões de leitura/detalhe alinhadas; testes ajustados. `FoundItemSerializer` omite `description/found_location` para usuário não relacionado.
+- Manutenção: `flushexpiredtokens` e `celery.backend_cleanup` agendados; staticfiles usa `CompressedManifestStaticFilesStorage` (Whitenoise manifest).
+
+### Frontend / BFF
+- Login/segments BFF: Origin check, no-store, tratamento de upstream não-JSON; injeta headers BFF confiáveis quando `BFF_SHARED_SECRET` configurado.
+- Proxy: remove BOM/mojibake e `/` do matcher; valida JWT local (exp/role/token_type) antes de `/users/me`; refresh dedupe endurecido.
+- Cadastro: `ApiError.fieldErrors`, parse seguro, aviso erro/sucesso com role/cores, validação senha alinhada.
+- StaffReturns: leitura QR por câmera via `BarcodeDetector` com fallback manual.
+- NotificationCenter: polling com pausa em `document.hidden`, backoff em 429/erro, refresh por visibilidade.
+- Mídia: Next rewrite `/media/:path*` para `DJANGO_API_URL`; serializer retorna URL relativa.
+
+### Validação
+- Backend alvo: 104 passed (tasks/photos/claims/withdrawals/point_responsibility/notifications/users models+api).
+- Frontend: `npm run lint` OK, `npm run build` OK.
+- Docker prod: `compose config --quiet` OK com env dummy; sem stack Findly ativa e sem `.env.production` real no repo.
+
+### Pendências
+- Bumps seguros para `npm audit` (10 vulns reportadas anteriormente) e auditoria externa de CVEs.
+- CI: adicionar auditoria de dependências; validar política de docs em prod.
+- Validação completa backend/frontend e smoke Docker dev/prod com env real.
+- Confirmar impacto UX do contrato antifraude no mural público.
+
+
+<!-- ===================================================================== -->
 <!-- NOVAS ENTRADAS DEVEM SER ADICIONADAS ACIMA DESTA LINHA               -->
 <!-- ===================================================================== -->
 

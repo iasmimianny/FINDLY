@@ -44,15 +44,34 @@ class ReporterSerializer(serializers.ModelSerializer):
 
 class ItemPhotoSerializer(serializers.ModelSerializer):
     uploaded_by = serializers.PrimaryKeyRelatedField(read_only=True)
+    image = serializers.SerializerMethodField()
 
     class Meta:
         model = ItemPhoto
         fields = ("id", "image", "uploaded_by", "created_at")
-        read_only_fields = fields
+        read_only_fields = ("id", "uploaded_by", "created_at")
+
+    def get_image(self, obj) -> str | None:
+        if not obj.image:
+            return None
+        try:
+            url = obj.image.url
+        except Exception:
+            return None
+        # Retorna URL relativa para funcionar com proxy /media no frontend e evitar host interno.
+        if url.startswith("http://") or url.startswith("https://"):
+            from urllib.parse import urlsplit
+            parts = urlsplit(url)
+            return parts.path or url
+        return url
 
 
 class FoundItemSerializer(serializers.ModelSerializer):
-    """Representação completa de um achado."""
+    """Representação de um achado.
+
+    Para usuários não relacionados, omite detalhes sensíveis usados em validação
+    antifraude (descrição completa e local exato).
+    """
 
     reported_by = ReporterSerializer(read_only=True)
     category_display = serializers.CharField(
@@ -80,6 +99,24 @@ class FoundItemSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        privileged = bool(
+            user
+            and user.is_authenticated
+            and (
+                user.is_admin
+                or user.is_operator
+                or instance.reported_by_id == user.pk
+            )
+        )
+        if not privileged:
+            data["description"] = ""
+            data["found_location"] = ""
+        return data
 
 
 class FoundItemWriteSerializer(serializers.ModelSerializer):

@@ -28,6 +28,7 @@ pywebpush==2.5.0
 
 # --- Auditoria / histórico --------------------------------------------------
 django-simple-history==3.13.0
+argon2-cffi==25.1.0
 
 # --- Cache / filas / tarefas assíncronas ------------------------------------
 redis==8.1.0
