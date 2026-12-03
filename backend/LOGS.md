@@ -1287,9 +1287,9 @@ para `https://github.com/iasmimianny/FINDLY.git`, que integra o backend em
 - Docker prod: `compose config --quiet` OK com env dummy; sem stack Findly ativa e sem `.env.production` real no repo.
 
 ### Pendências
-- Bumps seguros para `npm audit` (10 vulns reportadas anteriormente) e auditoria externa de CVEs.
-- CI: adicionar auditoria de dependências; validar política de docs em prod.
-- Validação completa backend/frontend e smoke Docker dev/prod com env real.
+- Frontend: Next 16.5.0 + eslint-config-next 16.5.0 + `npm audit fix`; `npm audit --audit-level=high` sem vulnerabilidades.
+- Backend: Pillow 13.0.0; `pip-audit -r requirements.txt` sem vulnerabilidades conhecidas.
+- Validação completa backend em execução; smoke Docker dev/prod com env real ainda pendente.
 - Confirmar impacto UX do contrato antifraude no mural público.
 
 

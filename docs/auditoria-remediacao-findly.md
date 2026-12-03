@@ -70,7 +70,7 @@
 | T1 | P0 | Backend segurança | Gemini Carbon 4 (agy) | Pendente | TBD | - |
 | T2 | P0 | Frontend BFF/auth/proxy | Gemini Carbon 4 (agy) | Pendente | TBD | - |
 | T3 | P1 | Performance/DB/cache | Gemini Carbon 4 (agy) | Pendente | TBD | - |
-| T4 | P1 | Deps/CI/hardening | Codex | Em andamento | local | CI audit adicionado; bumps npm audit pendentes |
+| T4 | P1 | Deps/CI/hardening | Codex | Parcial | local | CI audit adicionado; Next 16.5.0, npm audit fix, Pillow 13.0.0, pip-audit limpo; validar lock/build em CI |
 | T5 | P2 | UX/limpeza | Codex | Parcial | local | QR câmera/Notificação/cadastro ajustados |
 
 ## Log de execução
